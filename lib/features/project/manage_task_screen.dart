@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/theme.dart';
+import '../../core/models/project.dart';
 import '../../core/widgets/primary_button.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
+import 'task_details_providers.dart';
 
 const _outline = Color(0xFFCBD9EA);
 const _secondary = Color(0xFF475A74);
@@ -27,8 +29,39 @@ const _fieldDecoration = InputDecoration(
   ),
 );
 
+class EditProjectLoader extends ConsumerWidget {
+  final String id;
+  const EditProjectLoader(this.id, {super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final details = ref.watch(taskDetailsProvider(id));
+    return details.when(
+      data: (access) => access != null && access.isAdmin
+          ? ManageTaskScreen(
+              key: ValueKey((id, access.userId)),
+              project: access.project,
+            )
+          : const Scaffold(
+              body: Center(child: Text('Project unavailable for editing.')),
+            ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (_, _) => Scaffold(
+        body: Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(taskDetailsProvider(id)),
+            child: const Text('Could not load project. Retry'),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ManageTaskScreen extends ConsumerStatefulWidget {
-  const ManageTaskScreen({super.key});
+  final Project? project;
+  const ManageTaskScreen({super.key, this.project});
 
   @override
   ConsumerState<ManageTaskScreen> createState() => _ManageTaskScreenState();
@@ -51,6 +84,20 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
   DateTime? _dueDate;
   bool _showTitleError = false;
   bool _saving = false;
+  String _status = 'in_progress';
+  bool get _editing => widget.project != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final project = widget.project;
+    if (project != null) {
+      _title.text = project.name;
+      _description.text = project.description ?? '';
+      _dueDate = project.dueDate;
+      _status = project.status;
+    }
+  }
 
   void _search(String value) {
     _debounce?.cancel();
@@ -100,16 +147,16 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     }
 
     final description = _description.text.trim();
-    if (description.isEmpty) {
+    if (!_editing && description.isEmpty) {
       _descriptionFocus.requestFocus();
       _showMessage('Enter a project description.');
       return;
     }
-    if (_dueDate == null) {
+    if (!_editing && _dueDate == null) {
       _showMessage('Select a due date.');
       return;
     }
-    if (_subtasks.isEmpty) {
+    if (!_editing && _subtasks.isEmpty) {
       _subtaskFocus.requestFocus();
       _showMessage('Add at least one subtask.');
       return;
@@ -119,6 +166,29 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     setState(() => _saving = true);
     final container = ProviderScope.containerOf(context, listen: false);
     try {
+      if (_editing) {
+        final id = widget.project!.id;
+        await ref
+            .read(projectRepositoryProvider)
+            .updateProject(
+              id,
+              name: name,
+              description: description,
+              dueDate: _dueDate,
+              status: _status,
+            );
+        container.invalidate(projectsProvider);
+        container.invalidate(taskDetailsProvider(id));
+        if (mounted) {
+          _showMessage('Project updated.');
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/project/$id');
+          }
+        }
+        return;
+      }
       await ref
           .read(projectRepositoryProvider)
           .createProject(
@@ -209,9 +279,9 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
           children: [
-            const Text(
-              'Manage Task',
-              style: TextStyle(
+            Text(
+              _editing ? 'Edit Project' : 'Manage Task',
+              style: const TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
                 color: AppColors.text,
@@ -229,9 +299,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                   textInputAction: TextInputAction.next,
                   decoration: _fieldDecoration.copyWith(
                     hintText: 'Enter a project title',
-                    errorText: _showTitleError
-                        ? 'Enter a project title'
-                        : null,
+                    errorText: _showTitleError ? 'Enter a project title' : null,
                   ),
                   onChanged: (value) {
                     if (_showTitleError && value.trim().isNotEmpty) {
@@ -282,168 +350,193 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 22),
-            _SectionCard(
-              children: [
-                const Text(
-                  'Team Members',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _emailSearch,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: _fieldDecoration.copyWith(
-                    hintText: 'Search by email...',
-                    prefixIcon: const Icon(Icons.search),
+            if (_editing)
+              DropdownButtonFormField<String>(
+                initialValue: _status,
+                decoration: const InputDecoration(labelText: 'Project status'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'in_progress',
+                    child: Text('In Progress'),
                   ),
-                  onChanged: _search,
-                ),
-                const SizedBox(height: 8),
-                if (_emailSearch.text.trim().length < 3)
+                  DropdownMenuItem(
+                    value: 'completed',
+                    child: Text('Completed'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'cancelled',
+                    child: Text('Cancelled'),
+                  ),
+                ],
+                onChanged: (value) => setState(() => _status = value!),
+              ),
+            if (!_editing) ...[
+              const SizedBox(height: 22),
+              _SectionCard(
+                children: [
                   const Text(
-                    'Enter at least 3 characters to search for a team member.',
-                    style: _bodyStyle,
-                  )
-                else
-                  FutureBuilder<List<Map<String, dynamic>>>(
-                    future: _results,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      if (snapshot.hasError) {
-                        return Column(
-                          children: [
-                            const Text('Could not search for team members.'),
-                            TextButton(
-                              onPressed: () => _search(_emailSearch.text),
-                              child: const Text('Try again'),
-                            ),
-                          ],
+                    'Team Members',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _emailSearch,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: _fieldDecoration.copyWith(
+                      hintText: 'Search by email...',
+                      prefixIcon: const Icon(Icons.search),
+                    ),
+                    onChanged: _search,
+                  ),
+                  const SizedBox(height: 8),
+                  if (_emailSearch.text.trim().length < 3)
+                    const Text(
+                      'Enter at least 3 characters to search for a team member.',
+                      style: _bodyStyle,
+                    )
+                  else
+                    FutureBuilder<List<Map<String, dynamic>>>(
+                      future: _results,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        if (snapshot.hasError) {
+                          return Column(
+                            children: [
+                              const Text('Could not search for team members.'),
+                              TextButton(
+                                onPressed: () => _search(_emailSearch.text),
+                                child: const Text('Try again'),
+                              ),
+                            ],
+                          );
+                        }
+                        final profiles = snapshot.requireData;
+                        if (profiles.isEmpty) {
+                          return const Text(
+                            'No matching email addresses found.',
+                          );
+                        }
+                        return Material(
+                          type: MaterialType.transparency,
+                          child: Column(
+                            children: profiles.map(_profileTile).toList(),
+                          ),
                         );
-                      }
-                      final profiles = snapshot.requireData;
-                      if (profiles.isEmpty) {
-                        return const Text('No matching email addresses found.');
-                      }
-                      return Material(
-                        type: MaterialType.transparency,
-                        child: Column(
-                          children: profiles.map(_profileTile).toList(),
-                        ),
-                      );
-                    },
-                  ),
-                const Divider(),
-                if (_selectedMemberIds.isEmpty)
-                  const Text(
-                    'No team members selected.',
-                    style: _bodyStyle,
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final id in _selectedMemberIds)
-                        InputChip(
-                          key: ValueKey(id),
-                          label: Text(_selectedNames[id]!),
-                          onDeleted: () => setState(() {
-                            _selectedMemberIds.remove(id);
-                            _selectedNames.remove(id);
-                          }),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            _SectionCard(
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Subtask',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      },
                     ),
-                    Text(
-                      '${_subtasks.length} ${_subtasks.length == 1 ? 'item' : 'items'}',
-                      style: const TextStyle(fontSize: 12, color: _secondary),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _newSubtask,
-                        focusNode: _subtaskFocus,
-                        style: _bodyStyle,
-                        decoration: _fieldDecoration.copyWith(
-                          hintText: 'Add a new subtask...',
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                        ),
-                        onSubmitted: (_) => _addSubtask(),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.navy,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(44, 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: _addSubtask,
-                      child: const Text('Add', semanticsLabel: 'Add Subtask'),
-                    ),
-                  ],
-                ),
-                for (var i = 0; i < _subtasks.length; i++)
-                  Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.only(left: 12, right: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF0F4F8),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
+                  const Divider(),
+                  if (_selectedMemberIds.isEmpty)
+                    const Text('No team members selected.', style: _bodyStyle)
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
-                        Expanded(child: Text(_subtasks[i], style: _bodyStyle)),
-                        IconButton(
-                          tooltip: 'Remove subtask',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(
-                            Icons.close,
-                            size: 16,
-                            color: _secondary,
+                        for (final id in _selectedMemberIds)
+                          InputChip(
+                            key: ValueKey(id),
+                            label: Text(_selectedNames[id]!),
+                            onDeleted: () => setState(() {
+                              _selectedMemberIds.remove(id);
+                              _selectedNames.remove(id);
+                            }),
                           ),
-                          onPressed: () =>
-                              setState(() => _subtasks.removeAt(i)),
-                        ),
                       ],
                     ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              _SectionCard(
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Subtask',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${_subtasks.length} ${_subtasks.length == 1 ? 'item' : 'items'}',
+                        style: const TextStyle(fontSize: 12, color: _secondary),
+                      ),
+                    ],
                   ),
-              ],
-            ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newSubtask,
+                          focusNode: _subtaskFocus,
+                          style: _bodyStyle,
+                          decoration: _fieldDecoration.copyWith(
+                            hintText: 'Add a new subtask...',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          onSubmitted: (_) => _addSubtask(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.navy,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(44, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _addSubtask,
+                        child: const Text('Add', semanticsLabel: 'Add Subtask'),
+                      ),
+                    ],
+                  ),
+                  for (var i = 0; i < _subtasks.length; i++)
+                    Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(left: 12, right: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F4F8),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(_subtasks[i], style: _bodyStyle),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove subtask',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.close,
+                              size: 16,
+                              color: _secondary,
+                            ),
+                            onPressed: () =>
+                                setState(() => _subtasks.removeAt(i)),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 20),
             PrimaryButton(
-              label: 'Save Task',
+              label: _editing ? 'Save Changes' : 'Save Task',
               loading: _saving,
               onPressed: _save,
             ),
