@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/models/project.dart';
+import '../../core/models/task.dart';
 import '../../core/models/join_request.dart';
 import '../auth/auth_repository.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
+import 'task_assignee.dart';
 
 final _uuid = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -30,6 +32,27 @@ final taskDetailsProvider = FutureProvider.autoDispose
           .firstOrNull;
       if (membership == null) return null;
       return (project: project, isAdmin: membership.isAdmin, userId: user.id);
+    }, retry: (_, _) => null);
+
+typedef MemberSubtask = ({Task task, List<TaskAssignee> assignees});
+typedef MemberSubtaskKey = ({String projectId, String taskId, String userId});
+
+final memberSubtaskProvider = FutureProvider.autoDispose
+    .family<MemberSubtask?, MemberSubtaskKey>((ref, key) async {
+      final repository = ref.watch(projectRepositoryProvider);
+      final access = await ref.watch(taskDetailsProvider(key.projectId).future);
+      if (!ref.mounted || access == null || access.userId != key.userId) {
+        return null;
+      }
+      final task = access.project.tasks
+          .where((t) => t.id == key.taskId)
+          .firstOrNull;
+      if (task == null) return null;
+      final assignees = await repository.fetchTaskAssignees(
+        key.projectId,
+        key.taskId,
+      );
+      return (task: task, assignees: assignees);
     }, retry: (_, _) => null);
 
 final pendingRequestsProvider = FutureProvider.autoDispose

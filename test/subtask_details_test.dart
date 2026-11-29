@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tracktify/features/project/task_details_providers.dart';
 import 'package:tracktify/core/models/member.dart';
 import 'package:tracktify/core/models/task.dart';
 import 'package:tracktify/features/project/project_repository.dart';
@@ -16,6 +18,7 @@ class AssignmentRepository extends details.TestProjects {
   bool failAssignment = false;
   bool failAssignmentRead = false;
   int assignmentReads = 0;
+  String? lastExpectedStatus;
 
   void setAssignment(String userId, bool required) {
     assignments[userId] = TaskAssignee(
@@ -103,7 +106,10 @@ class AssignmentRepository extends details.TestProjects {
     String status, {
     String? expectedStatus,
   }) async {
-    expect(expectedStatus ?? tasks.single.status, tasks.single.status);
+    lastExpectedStatus = expectedStatus;
+    if (expectedStatus != null && expectedStatus != tasks.single.status) {
+      throw const SubtaskEditConflict();
+    }
     writes.add(status);
     final task = tasks.single;
     tasks[0] = Task(
@@ -155,63 +161,70 @@ Future<void> status(WidgetTester t) async {
 }
 
 void main() {
-  testWidgets(
-    'Admin list shows only available deadlines below titles on a narrow phone',
-    (t) async {
-      final repo = AssignmentRepository();
-      final date = DateTime(2030, 12, 25);
-      repo.tasks.add(
-        Task(
-          id: 'dated',
-          projectId: details.id,
-          title: 'Review a long subtask title before delivery',
-          dueDate: date,
-        ),
-      );
-      await details.open(t, repo);
-      t.view.physicalSize = const Size(320, 640);
-      await t.pumpAndSettle();
-      final title = find.text(repo.tasks.last.title);
-      await t.dragUntilVisible(
-        title,
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      final formatted = MaterialLocalizations.of(t.element(title))
-          .formatMediumDate(date);
-      final datedRow = find.widgetWithText(InkWell, repo.tasks.last.title);
-      final undatedRow = find.widgetWithText(InkWell, 'OAuth');
-      expect(
-        find.descendant(of: datedRow, matching: find.text(formatted)),
-        findsOneWidget,
-      );
-      expect(
-        t.getTopLeft(find.text(formatted)).dy,
-        greaterThanOrEqualTo(t.getBottomLeft(title).dy),
-      );
-      final calendar = find.byIcon(Icons.calendar_today_outlined);
-      expect(find.descendant(of: datedRow, matching: calendar), findsOneWidget);
-      expect(find.descendant(of: undatedRow, matching: calendar), findsNothing);
-      expect(find.text('No deadline'), findsNothing);
-      expect(
-        find.descendant(of: undatedRow, matching: find.text('Completed')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: datedRow, matching: find.text('To Do')),
-        findsOneWidget,
-      );
-      await t.dragUntilVisible(
-        find.text('2 members'),
-        find.byType(ListView),
-        const Offset(0, -100),
-      );
-      expect(find.text('2 members'), findsOneWidget);
-      expect(repo.assignmentReads, 0);
-      expect(t.takeException(), isNull);
-    },
-  );
-
+  for (final role in ['Admin', 'Member']) {
+    testWidgets(
+      '$role list shows only available deadlines below titles on a narrow phone',
+      (t) async {
+        final repo = AssignmentRepository();
+        final date = DateTime(2030, 12, 25);
+        repo.tasks.add(
+          Task(
+            id: 'dated',
+            projectId: details.id,
+            title: 'Review a long subtask title before delivery',
+            dueDate: date,
+          ),
+        );
+        await details.open(t, repo, userId: role == 'Admin' ? 'a' : 'm');
+        t.view.physicalSize = const Size(320, 640);
+        await t.pumpAndSettle();
+        final title = find.text(repo.tasks.last.title);
+        await t.dragUntilVisible(
+          title,
+          find.byType(ListView),
+          const Offset(0, -100),
+        );
+        final formatted = MaterialLocalizations.of(t.element(title))
+            .formatMediumDate(date);
+        final datedRow = find.widgetWithText(InkWell, repo.tasks.last.title);
+        final undatedRow = find.widgetWithText(InkWell, 'OAuth');
+        expect(
+          find.descendant(of: datedRow, matching: find.text(formatted)),
+          findsOneWidget,
+        );
+        expect(
+          t.getTopLeft(find.text(formatted)).dy,
+          greaterThanOrEqualTo(t.getBottomLeft(title).dy),
+        );
+        final calendar = find.byIcon(Icons.calendar_today_outlined);
+        expect(
+          find.descendant(of: datedRow, matching: calendar),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: undatedRow, matching: calendar),
+          findsNothing,
+        );
+        expect(find.text('No deadline'), findsNothing);
+        expect(
+          find.descendant(of: undatedRow, matching: find.text('Completed')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: datedRow, matching: find.text('To Do')),
+          findsOneWidget,
+        );
+        await t.dragUntilVisible(
+          find.text('2 members'),
+          find.byType(ListView),
+          const Offset(0, -100),
+        );
+        expect(find.text('2 members'), findsOneWidget);
+        expect(repo.assignmentReads, 0);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
   testWidgets(
     'Cancel subtask deletion keeps the task without opening details',
     (t) async {
@@ -434,9 +447,13 @@ void main() {
     expect(inDialog(find.byType(TextField)), findsNothing);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     await details.press(t, label('Saya akan mengerjakan'));
-    await details.press(t, find.text('OAuth'));
+    expect(label('Siti'), findsOneWidget);
+    expect(label('Sukarela'), findsOneWidget);
     expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
     await details.press(t, label('Berhenti mengerjakan'));
+    expect(label('No assignees yet.'), findsOneWidget);
+    expect(label('Saya akan mengerjakan'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     expect(repo.writes, ['join', 'leave']);
     expect(repo.assignments, isEmpty);
   });
@@ -450,10 +467,108 @@ void main() {
       expect(label('Berhenti mengerjakan'), findsNothing);
       expect(find.byTooltip('Remove assignee'), findsNothing);
       await status(t);
+      expect(repo.lastExpectedStatus, TaskStatus.completed);
       expect(repo.writes, [TaskStatus.inProgress]);
       expect(repo.assignments['m']!.isRequired, isTrue);
     },
   );
+
+  testWidgets('Open member dialog follows project and assignment changes', (
+    t,
+  ) async {
+    final repo = AssignmentRepository();
+    await open(t, repo, admin: false);
+    final container = ProviderScope.containerOf(
+      t.element(find.byType(SubtaskDetailsDialog)),
+    );
+    Future<void> refresh() async {
+      container.invalidate(taskDetailsProvider(details.id));
+      await t.pump();
+      await t.pumpAndSettle();
+    }
+
+    final deadline = DateTime(2030, 12, 25);
+    repo.tasks[0] = Task(
+      id: 't',
+      projectId: details.id,
+      title: 'Review',
+      description: 'Latest notes',
+      dueDate: deadline,
+      status: TaskStatus.todo,
+    );
+    repo.setAssignment('m', false);
+    await refresh();
+    expect(label('Review'), findsOneWidget);
+    final formatted = MaterialLocalizations.of(t.element(label('Review')))
+        .formatMediumDate(deadline);
+    expect(label('Deadline: $formatted'), findsOneWidget);
+    expect(label('Latest notes'), findsOneWidget);
+    expect(label('Sukarela'), findsOneWidget);
+    expect(label('Berhenti mengerjakan'), findsOneWidget);
+    expect(
+      t
+          .state<FormFieldState<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .value,
+      TaskStatus.todo,
+    );
+
+    repo.setAssignment('m', true);
+    await refresh();
+    expect(label('Wajib'), findsOneWidget);
+    expect(label('Berhenti mengerjakan'), findsNothing);
+    expect(label('Ditugaskan oleh Admin'), findsOneWidget);
+
+    repo.assignments.clear();
+    await refresh();
+    expect(label('Siti'), findsNothing);
+    expect(label('Status: To Do'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    expect(label('Saya akan mengerjakan'), findsOneWidget);
+
+    repo.members.remove(details.member);
+    await refresh();
+    expect(
+      label('Subtask unavailable or project access revoked.'),
+      findsOneWidget,
+    );
+    expect(label('Review'), findsNothing);
+    expect(label('Saya akan mengerjakan'), findsNothing);
+  });
+
+  testWidgets('Stale member status reloads the latest value before retry', (
+    t,
+  ) async {
+    final repo = AssignmentRepository()..setAssignment('m', false);
+    await open(t, repo, admin: false);
+    repo.tasks[0] = const Task(
+      id: 't',
+      projectId: details.id,
+      title: 'Updated',
+      status: TaskStatus.cancelled,
+    );
+    await status(t);
+    expect(repo.lastExpectedStatus, TaskStatus.completed);
+    expect(repo.writes, isEmpty);
+    expect(repo.tasks.single.status, TaskStatus.cancelled);
+    expect(
+      inDialog(find.textContaining('Status sudah berubah')),
+      findsOneWidget,
+    );
+    expect(label('Updated'), findsOneWidget);
+    expect(
+      t
+          .state<FormFieldState<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .value,
+      TaskStatus.cancelled,
+    );
+    await status(t);
+    expect(repo.lastExpectedStatus, TaskStatus.cancelled);
+    expect(repo.writes, [TaskStatus.inProgress]);
+  });
 
   testWidgets(
     'Partial save displays the failed action and reloads persisted data',

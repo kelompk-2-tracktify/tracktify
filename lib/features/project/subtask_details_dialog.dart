@@ -58,7 +58,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
   void initState() {
     super.initState();
     _resetTask(widget.task);
-    _load();
+    if (widget.isAdmin) _load();
   }
 
   void _resetTask(Task task) {
@@ -146,10 +146,35 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
     if (mounted && confirmed == true) await _load(reloadTask: true);
   }
 
-  Future<void> _submit({
-    Future<void> Function()? memberAction,
-    String? actionLabel,
-  }) async {
+  Future<void> _submitMember(
+    String actionLabel,
+    Future<void> Function() action,
+  ) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    String? failure;
+    try {
+      await action();
+    } on SubtaskEditConflict {
+      failure = 'Status sudah berubah atau akses telah dicabut. Data terbaru dimuat ulang.';
+    } catch (error) {
+      failure =
+          'Could not $actionLabel. Review the latest data before retrying.\n$error';
+    } finally {
+      if (mounted) {
+        _refresh();
+        setState(() {
+          _saving = false;
+          _error = failure;
+        });
+      }
+    }
+  }
+
+  Future<void> _submit() async {
     if (_saving || !_ready || _hasConflict) return;
     final title = _title.text.trim();
     if (widget.isAdmin && title.isEmpty) {
@@ -160,39 +185,33 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
       _saving = true;
       _error = null;
     });
-    var step = actionLabel ?? 'save subtask details';
+    var step = 'save subtask details';
     try {
-      if (memberAction != null) {
-        await memberAction();
-      } else {
-        final description = _description.text.trim();
-        await repo.updateSubtaskDetails(
-          _task,
-          title: title,
-          description: description,
-          dueDate: _deadline,
+      final description = _description.text.trim();
+      await repo.updateSubtaskDetails(
+        _task,
+        title: title,
+        description: description,
+        dueDate: _deadline,
+      );
+      if (_status != _task.status) {
+        step = 'update status';
+        await repo.updateSubtaskStatus(
+          project,
+          taskId,
+          _status,
+          expectedStatus: _task.status,
         );
-        if (_status != _task.status) {
-          step = 'update status';
-          await repo.updateSubtaskStatus(
-            project,
-            taskId,
-            _status,
-            expectedStatus: _task.status,
-          );
-        }
-        for (final id in _original.keys.where(
-          (id) => !_draft.containsKey(id),
-        )) {
-          step = 'remove an assignee';
-          await repo.removeSubtaskAssignee(project, taskId, id);
-        }
-        for (final id in _draft.keys.where(
-          (id) => !_original.containsKey(id) || _promoted.contains(id),
-        )) {
-          step = 'assign a member';
-          await repo.assignMemberToSubtask(project, taskId, id);
-        }
+      }
+      for (final id in _original.keys.where((id) => !_draft.containsKey(id))) {
+        step = 'remove an assignee';
+        await repo.removeSubtaskAssignee(project, taskId, id);
+      }
+      for (final id in _draft.keys.where(
+        (id) => !_original.containsKey(id) || _promoted.contains(id),
+      )) {
+        step = 'assign a member';
+        await repo.assignMemberToSubtask(project, taskId, id);
       }
       if (!mounted) return;
       _refresh();
@@ -225,29 +244,35 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
     if (mounted && picked != null) setState(() => _deadline = picked);
   }
 
-  String get deadlineLabel => _deadline == null
+  String _formatDeadline(DateTime? date) => date == null
       ? 'No deadline'
-      : MaterialLocalizations.of(context).formatMediumDate(_deadline!);
+      : MaterialLocalizations.of(context).formatMediumDate(date);
 
-  Widget _statusControl() => DropdownButtonFormField<String>(
-    initialValue: _status,
-    decoration: const InputDecoration(labelText: 'Status'),
-    items: [
-      for (final entry in subtaskStatusLabels.entries)
-        DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-    ],
-    onChanged: (value) {
-      if (value == null || value == _status) return;
-      if (widget.isAdmin) {
-        setState(() => _status = value);
-      } else {
-        _submit(
-          actionLabel: 'update status',
-          memberAction: () => repo.updateSubtaskStatus(project, taskId, value),
-        );
-      }
-    },
-  );
+  Widget _statusControl(String displayedStatus) =>
+      DropdownButtonFormField<String>(
+        initialValue: displayedStatus,
+        decoration: const InputDecoration(labelText: 'Status'),
+        items: [
+          for (final entry in subtaskStatusLabels.entries)
+            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: (value) {
+          if (value == null || value == displayedStatus) return;
+          if (widget.isAdmin) {
+            setState(() => _status = value);
+          } else {
+            _submitMember(
+              'update status',
+              () => repo.updateSubtaskStatus(
+                project,
+                taskId,
+                value,
+                expectedStatus: displayedStatus,
+              ),
+            );
+          }
+        },
+      );
 
   Future<void> _searchMembers(String value) async {
     final version = ++_searchVersion;
@@ -315,9 +340,11 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
     ],
   );
 
-  Widget _content() {
+  Widget _content([MemberSubtask? member]) {
     final admin = widget.isAdmin;
-    final mine = _draft[widget.userId];
+    final assignees = member?.assignees ?? _draft.values;
+    final mine = assignees.where((a) => a.userId == widget.userId).firstOrNull;
+    final status = member?.task.status ?? _status;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -336,13 +363,13 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
             _error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        if (_loading || _saving) const LinearProgressIndicator(),
-        if (!_ready && !_loading)
+        if ((admin && _loading) || _saving) const LinearProgressIndicator(),
+        if (admin && !_ready && !_loading)
           TextButton(
             onPressed: () => _load(reloadTask: true),
             child: const Text('Retry'),
           ),
-        if (_ready) ...[
+        if (_ready || member != null) ...[
           if (admin) ...[
             TextField(
               controller: _title,
@@ -367,7 +394,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
                 TextButton.icon(
                   onPressed: _pickDate,
                   icon: const Icon(Icons.calendar_today_outlined),
-                  label: Text('Deadline: $deadlineLabel'),
+                  label: Text('Deadline: ${_formatDeadline(_deadline)}'),
                 ),
                 if (_deadline != null)
                   IconButton(
@@ -378,20 +405,25 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
               ],
             ),
           ] else ...[
-            Text(_task.title, style: Theme.of(context).textTheme.titleMedium),
             Text(
-              _description.text.isEmpty ? 'No description.' : _description.text,
+              member!.task.title,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text('Deadline: $deadlineLabel'),
+            Text(
+              (member.task.description ?? '').isEmpty
+                  ? 'No description.'
+                  : member.task.description!,
+            ),
+            Text('Deadline: ${_formatDeadline(member.task.dueDate)}'),
           ],
           if (admin || mine != null)
-            _statusControl()
+            _statusControl(status)
           else
-            Text('Status: ${subtaskStatusLabels[_status]}'),
+            Text('Status: ${subtaskStatusLabels[status]}'),
           const Divider(),
           Text('Assignees', style: Theme.of(context).textTheme.titleMedium),
-          if (_draft.isEmpty) const Text('No assignees yet.'),
-          for (final a in _draft.values)
+          if (assignees.isEmpty) const Text('No assignees yet.'),
+          for (final a in assignees)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -425,17 +457,17 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
             _memberSearch()
           else if (mine == null)
             FilledButton(
-              onPressed: () => _submit(
-                actionLabel: 'join subtask',
-                memberAction: () => repo.joinSubtask(project, taskId),
+              onPressed: () => _submitMember(
+                'join subtask',
+                () => repo.joinSubtask(project, taskId),
               ),
               child: const Text('Saya akan mengerjakan'),
             )
           else if (!mine.isRequired)
             OutlinedButton(
-              onPressed: () => _submit(
-                actionLabel: 'leave subtask',
-                memberAction: () => repo.leaveSubtask(project, taskId),
+              onPressed: () => _submitMember(
+                'leave subtask',
+                () => repo.leaveSubtask(project, taskId),
               ),
               child: const Text('Berhenti mengerjakan'),
             )
@@ -443,6 +475,32 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
             const Text('Ditugaskan oleh Admin'),
         ],
       ],
+    );
+  }
+
+  Widget _memberContent() {
+    final details = ref.watch(
+      memberSubtaskProvider((
+        projectId: project,
+        taskId: taskId,
+        userId: widget.userId,
+      )),
+    );
+    return details.when(
+      skipLoadingOnRefresh: false,
+      data: (member) => member == null
+          ? const Text('Subtask unavailable or project access revoked.')
+          : _content(member),
+      loading: () => const LinearProgressIndicator(),
+      error: (_, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Could not load subtask. Check your access and connection.',
+          ),
+          TextButton(onPressed: _refresh, child: const Text('Retry')),
+        ],
+      ),
     );
   }
 
@@ -456,7 +514,10 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
         width: 380,
         child: AbsorbPointer(
           absorbing: _saving,
-          child: ExcludeFocus(excluding: _saving, child: _content()),
+          child: ExcludeFocus(
+            excluding: _saving,
+            child: widget.isAdmin ? _content() : _memberContent(),
+          ),
         ),
       ),
       actions: [

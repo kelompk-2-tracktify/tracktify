@@ -429,7 +429,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(task.title),
-                      if (admin && task.dueDate != null)
+                      if (task.dueDate != null)
                         Row(
                           children: [
                             const Icon(
