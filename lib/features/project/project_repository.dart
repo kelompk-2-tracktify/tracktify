@@ -2,6 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tracktify/core/models/project.dart';
 import 'package:tracktify/core/models/join_request.dart';
+import 'package:tracktify/core/models/member.dart';
+import 'package:tracktify/core/models/task.dart';
+import 'package:tracktify/features/project/task_assignee.dart';
+
+class SubtaskEditConflict implements Exception {
+  const SubtaskEditConflict();
+}
 
 class ProjectRepository {
   final SupabaseClient _client;
@@ -17,10 +24,7 @@ class ProjectRepository {
   Future<List<Map<String, dynamic>>> searchProfilesByEmail(String query) async {
     final term = query.trim();
     if (term.length < 3) return [];
-    final literal = term.replaceAllMapped(
-      RegExp(r'[\\%_*]'),
-      (match) => '\\${match[0]}',
-    );
+    final literal = _escapeEmailTerm(term);
     return await _client
         .from('profiles')
         .select('id, full_name, email, avatar_url')
@@ -29,6 +33,190 @@ class ProjectRepository {
         .order('email', ascending: true)
         .order('id', ascending: true)
         .limit(20);
+  }
+
+  String _escapeEmailTerm(String term) =>
+      term.replaceAllMapped(RegExp(r'[\\%_*]'), (match) => '\\${match[0]}');
+
+  Future<List<Member>> searchProjectMembersByEmail(
+    String projectId,
+    String query,
+  ) async {
+    final term = query.trim();
+    if (term.length < 3) return [];
+    final rows = await _client
+        .from('project_members')
+        .select(
+          'project_id,user_id,role,profiles!inner(full_name,email,avatar_url)',
+        )
+        .eq('project_id', projectId)
+        .eq('role', 'member')
+        .ilike('profiles.email', '%${_escapeEmailTerm(term)}%')
+        .order('user_id')
+        .limit(20);
+    return rows.map(Member.fromJson).toList();
+  }
+
+  Future<List<TaskAssignee>> fetchTaskAssignees(
+    String projectId,
+    String taskId,
+  ) async {
+    final rows = await _client
+        .from('task_assignees')
+        .select(
+          'task_id,project_id,user_id,is_required,project_members(profiles(full_name,email,avatar_url))',
+        )
+        .eq('project_id', projectId)
+        .eq('task_id', taskId)
+        .order('user_id');
+    return rows.map(TaskAssignee.fromJson).toList();
+  }
+
+  Future<void> assignMemberToSubtask(
+    String projectId,
+    String taskId,
+    String userId,
+  ) async {
+    await _client.from('task_assignees').upsert({
+      'project_id': projectId,
+      'task_id': taskId,
+      'user_id': userId,
+      'is_required': true,
+    }, onConflict: 'task_id,user_id');
+  }
+
+  Future<void> removeSubtaskAssignee(
+    String projectId,
+    String taskId,
+    String userId,
+  ) async {
+    await _client
+        .from('task_assignees')
+        .delete()
+        .eq('project_id', projectId)
+        .eq('task_id', taskId)
+        .eq('user_id', userId)
+        .select('user_id')
+        .single();
+  }
+
+  Future<void> joinSubtask(String projectId, String taskId) async {
+    await _client.from('task_assignees').insert({
+      'project_id': projectId,
+      'task_id': taskId,
+      'user_id': _currentUserId,
+      'is_required': false,
+    });
+  }
+
+  Future<void> leaveSubtask(String projectId, String taskId) async {
+    final removed = await _client
+        .from('task_assignees')
+        .delete()
+        .eq('project_id', projectId)
+        .eq('task_id', taskId)
+        .eq('user_id', _currentUserId)
+        .eq('is_required', false)
+        .select('user_id')
+        .maybeSingle();
+    if (removed == null) throw StateError('No voluntary assignment to leave.');
+  }
+
+  Future<void> updateSubtaskDetails(
+    Task original, {
+    required String title,
+    required String? description,
+    required DateTime? dueDate,
+  }) async {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) throw ArgumentError('Enter a subtask title.');
+    final previous = original.toInsertJson();
+    final date = dueDate?.toIso8601String().substring(0, 10);
+    final changes = {
+      if (trimmedTitle != original.title.trim()) 'title': trimmedTitle,
+      if ((description ?? '').trim() != (original.description ?? '').trim())
+        'description': description?.trim(),
+      if (date != previous['due_date']) 'due_date': date,
+    };
+    if (changes.isEmpty) return;
+    await _updateEditedColumns(
+      original.projectId,
+      original.id,
+      changes,
+      previous,
+    );
+  }
+
+  Future<void> _updateEditedColumns(
+    String projectId,
+    String taskId,
+    Map<String, String?> changes,
+    Map<String, dynamic> previous,
+  ) async {
+    var update = _client
+        .from('tasks')
+        .update(changes)
+        .eq('project_id', projectId)
+        .eq('id', taskId);
+    for (final column in changes.keys) {
+      final oldValue = previous[column];
+      update = oldValue == null
+          ? update.isFilter(column, null)
+          : update.eq(column, oldValue);
+    }
+    final rows = await update.select('id');
+    if (rows.isEmpty) {
+      throw const SubtaskEditConflict();
+    }
+  }
+
+  Future<void> updateSubtaskStatus(
+    String projectId,
+    String taskId,
+    String status, {
+    String? expectedStatus,
+  }) async {
+    const allowed = {
+      TaskStatus.todo,
+      TaskStatus.inProgress,
+      TaskStatus.completed,
+      TaskStatus.cancelled,
+    };
+    if (!allowed.contains(status)) {
+      throw ArgumentError.value(status, 'status', 'Invalid subtask status.');
+    }
+    if (expectedStatus != null) {
+      await _updateEditedColumns(
+        projectId,
+        taskId,
+        {'status': status},
+        {'status': expectedStatus},
+      );
+      return;
+    }
+    await _client
+        .from('tasks')
+        .update({'status': status})
+        .eq('project_id', projectId)
+        .eq('id', taskId)
+        .select('id')
+        .single();
+  }
+
+  Future<void> leaveProject(String projectId) async {
+    final removed = await _client
+        .from('project_members')
+        .delete()
+        .eq('project_id', projectId)
+        .eq('user_id', _currentUserId)
+        .eq('role', 'member')
+        .select('user_id')
+        .maybeSingle();
+    if (removed == null) {
+      throw StateError(
+        'You can only leave a project where you have the member role.',
+      );
+    }
   }
 
   /// Mengirim judul subtask sesuai urutan pada form dan mengembalikan UUID proyek.

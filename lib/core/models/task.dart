@@ -10,6 +10,7 @@ class Task {
   final String projectId;
   final String title;
   final String? description;
+  final DateTime? dueDate;
   final String status;
 
   const Task({
@@ -17,6 +18,7 @@ class Task {
     required this.projectId,
     required this.title,
     this.description,
+    this.dueDate,
     this.status = TaskStatus.todo,
   });
 
@@ -25,6 +27,9 @@ class Task {
     projectId: j['project_id'],
     title: j['title'],
     description: j['description'],
+    dueDate: j['due_date'] == null
+        ? null
+        : DateTime.parse(j['due_date'] as String),
     status: j['status'],
   );
 
@@ -32,6 +37,7 @@ class Task {
     'project_id': projectId,
     'title': title,
     'description': description,
+    'due_date': dueDate?.toIso8601String().substring(0, 10),
     'status': status,
   };
 }
