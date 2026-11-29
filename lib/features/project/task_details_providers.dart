@@ -62,6 +62,7 @@ final projectChangesProvider = Provider.autoDispose
 
       for (final table in [
         'tasks',
+        'task_assignees',
         'project_members',
         if (key.isAdmin) 'join_requests',
       ]) {

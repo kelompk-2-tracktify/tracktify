@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import '../../core/models/project.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
+import 'subtask_details_dialog.dart';
 import 'task_details_providers.dart';
 
 const _muted = Color(0xff475a74);
@@ -15,12 +16,6 @@ const _pale = Color(0xfff1f5f9);
 const _blue = Color(0xffdbeafe);
 const _amber = Color(0xfffff2c7);
 const _danger = Color(0xffb42318);
-const _statusLabels = {
-  'todo': 'To Do',
-  'in_progress': 'In Progress',
-  'completed': 'Completed',
-  'cancelled': 'Cancelled',
-};
 
 class TaskDetailsScreen extends ConsumerStatefulWidget {
   final String projectId;
@@ -264,7 +259,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               p.name,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
-            _badge(_statusLabels[p.status] ?? p.status, bg: bg, fg: fg),
+            _badge(subtaskStatusLabels[p.status] ?? p.status, bg: bg, fg: fg),
           ),
           const SizedBox(height: 10),
           Text(
@@ -416,32 +411,72 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           ),
           if (p.tasks.isEmpty) _box(const Text('No subtasks yet.')),
           for (final task in p.tasks)
-            _box(
-              _row(
-                Text(task.title),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _badge(_statusLabels[task.status] ?? task.status),
-                    if (admin)
-                      IconButton(
-                        tooltip: 'Delete subtask',
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          size: 19,
-                          color: _muted,
-                        ),
-                        onPressed: _busy
-                            ? null
-                            : () => _confirm(
-                                'Delete subtask?',
-                                'Delete "${task.title}"?',
-                                'Delete',
-                                () => repo.deleteSubtask(id, task.id),
-                                'Subtask deleted.',
-                              ),
+            InkWell(
+              onTap: _busy
+                  ? null
+                  : () => showDialog<void>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => SubtaskDetailsDialog(
+                        task: task,
+                        isAdmin: admin,
+                        userId: access.userId,
                       ),
-                  ],
+                    ),
+              child: _box(
+                _row(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(task.title),
+                      if (admin && task.dueDate != null)
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 14,
+                              color: _muted,
+                              semanticLabel: 'Deadline',
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                MaterialLocalizations.of(context)
+                                    .formatMediumDate(task.dueDate!),
+                                style: const TextStyle(
+                                  color: _muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _badge(subtaskStatusLabels[task.status] ?? task.status),
+                      if (admin)
+                        IconButton(
+                          tooltip: 'Delete subtask',
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 19,
+                            color: _muted,
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => _confirm(
+                                  'Delete subtask?',
+                                  'Delete "${task.title}"?',
+                                  'Delete',
+                                  () => repo.deleteSubtask(id, task.id),
+                                  'Subtask deleted.',
+                                ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
