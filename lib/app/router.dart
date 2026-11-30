@@ -8,6 +8,7 @@ import 'package:tracktify/features/auth/login_screen.dart';
 import 'package:tracktify/features/auth/sign_up_screen.dart';
 import 'package:tracktify/features/project/manage_task_screen.dart';
 import 'package:tracktify/features/task_list/task_list_screen.dart';
+import 'package:tracktify/features/profile/profile_screen.dart';
 
 
 // Layar asli: tambahkan import-nya seiring selesai, ganti _Placeholder
@@ -74,7 +75,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/manage-task', builder: (_, __) => const ManageTaskScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/profile', builder: (_, __) => const _Placeholder('Profile')),
+            GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
           ]),
         ],
       ),
