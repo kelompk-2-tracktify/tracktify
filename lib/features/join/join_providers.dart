@@ -1,83 +1,68 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tracktify/features/join/join_models.dart';
+import 'package:tracktify/features/join/join_repository.dart';
+import 'package:tracktify/features/task_list/task_list_providers.dart';
 
 class JoinState {
   final List<ProjectInvitation> invitations;
   final List<PendingJoin> pending;
   const JoinState({this.invitations = const [], this.pending = const []});
-
-  JoinState copyWith({
-    List<ProjectInvitation>? invitations,
-    List<PendingJoin>? pending,
-  }) =>
-      JoinState(
-        invitations: invitations ?? this.invitations,
-        pending: pending ?? this.pending,
-      );
 }
 
-/// DUMMY: kode yang dianggap valid. Nanti dicek ke database.
-const _knownCodes = {
-  'KLP-89A': 'Tugas Besar Mobile',
-  'ABC-123': 'Riset Kelompok',
-};
-
-/// Semua aksi ada di sini. Nanti isi method diganti memanggil
-/// join_repository, layar tidak perlu diubah.
+/// Semua aksi mengembalikan pesan error (String) atau null kalau berhasil.
 class JoinNotifier extends Notifier<JoinState> {
-  @override
-  JoinState build() => const JoinState(
-    invitations: [
-      ProjectInvitation(
-        id: 'i1',
-        projectName: 'Tugas Besar Basis Data',
-        invitedBy: 'Raka Pratama',
-      ),
-    ],
-    pending: [
-      PendingJoin(
-        id: 'r1',
-        projectName: 'Tugas Besar Mobile',
-        code: 'KLP-89A',
-      ),
-    ],
-  );
+  JoinRepository get _repo => ref.read(joinRepositoryProvider);
 
-  /// Mengembalikan pesan error, atau null kalau berhasil.
-  String? sendRequest(String rawCode) {
+  @override
+  JoinState build() {
+    Future.microtask(refresh);
+    return const JoinState();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final results = await Future.wait([
+        _repo.fetchInvitations(),
+        _repo.fetchPending(),
+      ]);
+      if (!ref.mounted) return;
+      state = JoinState(
+        invitations: results[0] as List<ProjectInvitation>,
+        pending: results[1] as List<PendingJoin>,
+      );
+    } catch (_) {
+      // biarkan state lama; layar tetap tampil
+    }
+  }
+
+  Future<String?> sendRequest(String rawCode) async {
     final code = rawCode.trim().toUpperCase();
     if (code.isEmpty) return 'Kode tidak boleh kosong';
-    if (state.pending.any((p) => p.code == code)) {
-      return 'Request untuk project ini sudah dikirim';
+    return _act(() => _repo.sendJoinRequest(code));
+  }
+
+  Future<String?> cancelRequest(String id) =>
+      _act(() => _repo.cancelRequest(id));
+
+  Future<String?> acceptInvitation(String id) async {
+    final err = await _act(() => _repo.respondInvitation(id, accept: true));
+    if (err == null && ref.mounted) ref.invalidate(projectsProvider);
+    return err;
+  }
+
+  Future<String?> declineInvitation(String id) =>
+      _act(() => _repo.respondInvitation(id, accept: false));
+
+  Future<String?> _act(Future<void> Function() action) async {
+    try {
+      await action();
+      await refresh();
+      return null;
+    } on JoinFailure catch (e) {
+      return e.message;
     }
-    final name = _knownCodes[code];
-    if (name == null) return 'Kode tidak ditemukan';
-    state = state.copyWith(pending: [
-      ...state.pending,
-      PendingJoin(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        projectName: name,
-        code: code,
-      ),
-    ]);
-    return null;
-  }
-
-  void cancelRequest(String id) {
-    state = state.copyWith(
-      pending: state.pending.where((p) => p.id != id).toList(),
-    );
-  }
-
-  void acceptInvitation(String id) => _removeInvitation(id);
-  void declineInvitation(String id) => _removeInvitation(id);
-
-  void _removeInvitation(String id) {
-    state = state.copyWith(
-      invitations: state.invitations.where((i) => i.id != id).toList(),
-    );
   }
 }
 
 final joinProvider =
-NotifierProvider<JoinNotifier, JoinState>(JoinNotifier.new);
+NotifierProvider.autoDispose<JoinNotifier, JoinState>(JoinNotifier.new);
