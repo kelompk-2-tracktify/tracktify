@@ -44,7 +44,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   Future<void> _mutate(
     Future<void> Function() action,
     String success, {
-    bool deleted = false,
+    bool returnToList = false,
+    String? failureMessage,
   }) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -56,15 +57,16 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
       container.invalidate(taskDetailsProvider(projectId));
       if (!mounted) return;
       _message(success);
-      if (deleted) context.go('/home');
+      if (returnToList) context.go('/home');
     } catch (error) {
       if (!mounted) return;
       _message(
-        error is PostgrestException && error.code == 'PGRST202'
-            ? 'Approval is unavailable. The database function must be installed.'
-            : 'Could not save the change. Refresh and try again.',
+        failureMessage ??
+            (error is PostgrestException && error.code == 'PGRST202'
+                ? 'Approval is unavailable. The database function must be installed.'
+                : 'Could not save the change. Refresh and try again.'),
       );
-      _refresh();
+      if (failureMessage == null) _refresh();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -76,7 +78,8 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     String label,
     Future<void> Function() action,
     String success, {
-    bool deleted = false,
+    bool returnToList = false,
+    String? failureMessage,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -97,7 +100,12 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
       ),
     );
     if (mounted && confirmed == true) {
-      await _mutate(action, success, deleted: deleted);
+      await _mutate(
+        action,
+        success,
+        returnToList: returnToList,
+        failureMessage: failureMessage,
+      );
     }
   }
 
@@ -314,7 +322,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                     'Delete',
                     () => repo.deleteProject(id),
                     'Project deleted.',
-                    deleted: true,
+                    returnToList: true,
                   ),
                   bg: _danger,
                 ),
@@ -403,7 +411,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          if (_busy) const LinearProgressIndicator(),
+          if (admin && _busy) const LinearProgressIndicator(),
           _information(p, admin),
           _heading(
             'Subtask Management',
@@ -523,7 +531,28 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 ),
               ),
             ),
-          if (admin) _requests(p),
+          if (admin)
+            _requests(p)
+          else if (p.members.any(
+            (m) => m.userId == access.userId && m.role == 'member',
+          )) ...[
+            const Divider(),
+            if (_busy) const LinearProgressIndicator(),
+            _button(
+              'Leave Project',
+              () => _confirm(
+                'Leave this project?',
+                'Leaving "${p.name}" will remove your membership and all of your subtask assignments in this project.',
+                'Leave Project',
+                () => repo.leaveProject(id),
+                'You left the project.',
+                returnToList: true,
+                failureMessage: 'Could not leave the project. Check your connection and try again.',
+              ),
+              bg: _danger,
+              icon: Icons.logout,
+            ),
+          ],
         ],
       ),
     );

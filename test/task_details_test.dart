@@ -57,6 +57,9 @@ class TestProjects extends Fake implements ProjectRepository {
   int reads = 0;
   Completer<void>? approval;
   int approvalCalls = 0;
+  String activeUserId = admin.userId;
+  final leaveRequests = <String>[];
+  Completer<void>? leaving;
 
   Project get project => Project(
     id: id,
@@ -74,7 +77,16 @@ class TestProjects extends Fake implements ProjectRepository {
   }
 
   @override
-  Future<List<Project>> fetchMyProjects() async => deleted ? [] : [project];
+  Future<List<Project>> fetchMyProjects() async =>
+      !deleted && members.any((m) => m.userId == activeUserId) ? [project] : [];
+
+  @override
+  Future<void> leaveProject(String projectId) async {
+    leaveRequests.add(projectId);
+    await leaving?.future;
+    members.removeWhere((m) => m.userId == activeUserId && m.role == 'member');
+  }
+
   @override
   Future<List<JoinRequest>> pendingRequests(String projectId) async {
     requestReads++;
@@ -139,6 +151,7 @@ Future<void> open(
   String userId = 'a',
   String projectId = id,
 }) async {
+  repo.activeUserId = userId;
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 800);
   addTearDown(tester.view.resetPhysicalSize);
@@ -178,6 +191,87 @@ Future<void> press(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  final leaveButton = find.widgetWithText(FilledButton, 'Leave Project');
+  final confirmLeave = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: leaveButton,
+  );
+
+  testWidgets(
+    'Member cancels leaving, then confirms once and returns to the refreshed list',
+    (t) async {
+      final repo = TestProjects()..leaving = Completer<void>();
+      await open(t, repo, userId: member.userId);
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(TaskDetailsScreen)),
+      );
+      final list = container.listen(projectsProvider, (_, _) {});
+      final detail = container.listen(taskDetailsProvider(id), (_, _) {});
+      addTearDown(list.close);
+      addTearDown(detail.close);
+      expect(await container.read(projectsProvider.future), hasLength(1));
+      await press(t, leaveButton);
+      expect(
+        find.textContaining(
+          'your membership and all of your subtask assignments',
+        ),
+        findsOneWidget,
+      );
+      await press(t, find.text('Cancel'));
+      expect(repo.leaveRequests, isEmpty);
+      expect(repo.members, contains(member));
+      expect(find.byType(TaskDetailsScreen), findsOneWidget);
+
+      await press(t, leaveButton);
+      await t.tap(confirmLeave);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(t.widget<FilledButton>(leaveButton).onPressed, isNull);
+      await t.tap(leaveButton);
+      expect(repo.leaveRequests, [id]);
+      repo.leaving!.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Task List'), findsOneWidget);
+      expect(await container.read(projectsProvider.future), isEmpty);
+      expect(await container.read(taskDetailsProvider(id).future), isNull);
+      expect(repo.members, [admin]);
+    },
+  );
+
+  testWidgets(
+    'Failed leave keeps the member on the project with a retryable action',
+    (t) async {
+      final repo = TestProjects()..leaving = Completer<void>();
+      await open(t, repo, userId: member.userId);
+      await press(t, leaveButton);
+      await t.tap(confirmLeave);
+      await t.pump();
+      repo.leaving!.completeError(StateError('Unavailable'));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Could not leave the project'),
+        findsOneWidget,
+      );
+      expect(find.byType(TaskDetailsScreen), findsOneWidget);
+      expect(find.text('OAuth'), findsOneWidget);
+      expect(t.widget<FilledButton>(leaveButton).onPressed, isNotNull);
+      expect(repo.members, contains(member));
+      expect(repo.leaveRequests, [id]);
+    },
+  );
+
+  testWidgets(
+    'Admin has no Leave Project button at the bottom of task details',
+    (t) async {
+      await open(t, TestProjects());
+      await t.drag(find.byType(ListView), const Offset(0, -1200));
+      await t.pumpAndSettle();
+      expect(find.text('Approve').last.hitTestable(), findsOneWidget);
+      expect(leaveButton, findsNothing);
+    },
+  );
+
   testWidgets(
     'An in-flight approval disables decisions and a failure leaves the request pending',
     (t) async {
