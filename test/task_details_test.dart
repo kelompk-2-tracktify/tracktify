@@ -164,6 +164,10 @@ Future<void> open(
     ProviderScope(
       overrides: [
         projectRepositoryProvider.overrideWithValue(repo),
+
+        // Gunakan repository palsu agar pengujian tidak membutuhkan Supabase.
+        projectsProvider.overrideWith((ref) async => repo.fetchMyProjects()),
+
         currentUserProvider.overrideWith(
           (_) => Stream.value(
             User(
