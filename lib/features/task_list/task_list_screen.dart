@@ -71,7 +71,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   @override
   Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
-    final all = projects.asData?.value;
+    final all = projects.value;
     final shown = all == null ? const <Project>[] : _filter(all);
 
     return Scaffold(
@@ -174,9 +174,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (projects.isLoading)
+            if (projects.isLoading && all == null)
               const Center(child: CircularProgressIndicator())
-            else if (projects.hasError)
+            else if (projects.hasError && all == null)
               Column(
                 children: [
                   const Text('Daftar proyek gagal dimuat.'),
@@ -188,7 +188,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               )
             else if (all!.isEmpty)
               EmptyTaskState(
-                onCreate: () => context.push('/manage-task'),
+                onCreate: () => context.go('/manage-task'),
                 onJoin: () => context.push('/join'),
               )
             else if (shown.isEmpty)
