@@ -1,0 +1,393 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:tracktify/app/theme.dart';
+import 'package:tracktify/core/widgets/primary_button.dart';
+import 'package:tracktify/features/auth/auth_repository.dart';
+import 'package:tracktify/features/profile/profile_providers.dart';
+
+class ProfileScreen extends ConsumerStatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  late final TextEditingController _nameCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: ref.read(profileProvider).name);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  void _save() {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      _snack('Nama tidak boleh kosong');
+      return;
+    }
+    ref.read(profileProvider.notifier).saveName(name);
+    FocusScope.of(context).unfocus();
+    _snack('Perubahan disimpan');
+  }
+
+  Future<void> _pickPhoto() async {
+    final hasPhoto = ref.read(profileProvider).avatarBytes != null;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Pilih dari galeri'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Ambil foto'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Hapus foto',
+                    style: TextStyle(color: Colors.red)),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    if (choice == 'remove') {
+      ref.read(profileProvider.notifier).removeAvatar();
+      return;
+    }
+
+    try {
+      final picked = await ImagePicker().pickImage(
+        source:
+        choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 800,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      ref.read(profileProvider.notifier).setAvatar(bytes);
+    } catch (e) {
+      if (mounted) _snack('Gagal mengambil foto');
+    }
+  }
+
+  Future<void> _logout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari akun?'),
+        content: const Text('Kamu perlu login lagi untuk masuk.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Keluar',
+                  style: TextStyle(color: Color(0xFFB3261E)))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      // Router otomatis pindah ke /landing setelah sesi berakhir
+      await ref.read(authRepositoryProvider).signOut();
+    } catch (e) {
+      if (mounted) _snack('Gagal keluar, coba lagi');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ref.watch(profileProvider);
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          children: [
+            const Text('Profile',
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 16),
+
+            // Kartu avatar
+            _Box(
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: _pickPhoto,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: const Color(0xFFDCE6FA),
+                          backgroundImage: p.avatarBytes != null
+                              ? MemoryImage(p.avatarBytes!)
+                              : null,
+                          child: p.avatarBytes == null
+                              ? Text(p.initials,
+                              style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.navy))
+                              : null,
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppColors.navy,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                            child: const Icon(Icons.camera_alt,
+                                size: 11, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.name,
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(p.email,
+                            style: const TextStyle(
+                                fontSize: 12, color: Color(0xFF6B7686))),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Name dan Email
+            _Box(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _FieldLabel('NAME'),
+                        TextField(
+                          controller: _nameCtrl,
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.only(top: 4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFE6ECF2)),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _FieldLabel('EMAIL'),
+                        const SizedBox(height: 4),
+                        Text(p.email,
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // Connected Accounts
+            const Text('Connected Accounts',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            _Box(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _AccountRow(
+                    icon: const Text('G',
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF4285F4))),
+                    title: 'Google',
+                    trailing: TextButton(
+                      onPressed: () => _snack('Link Google belum tersedia'),
+                      child: const Text('Link',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.text)),
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFE6ECF2)),
+                  _AccountRow(
+                    icon: const Icon(Icons.mail_outline, size: 20),
+                    title: 'Email',
+                    subtitle: p.email,
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD9F5E3),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text('Connected',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1B7A43))),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            PrimaryButton(label: 'Save Changes', onPressed: _save),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFB3261E),
+                  side: const BorderSide(color: Color(0xFFB3261E)),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: _logout,
+                icon: const Icon(Icons.logout, size: 18),
+                label: const Text('Logout',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Box extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const _Box({required this.child, this.padding = const EdgeInsets.all(14)});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AppColors.fieldBorder),
+    ),
+    child: child,
+  );
+}
+
+class _FieldLabel extends StatelessWidget {
+  final String text;
+  const _FieldLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: Color(0xFF6B7686)));
+}
+
+class _AccountRow extends StatelessWidget {
+  final Widget icon;
+  final String title;
+  final String? subtitle;
+  final Widget trailing;
+  const _AccountRow({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              color: const Color(0xFFEFF3F7),
+              borderRadius: BorderRadius.circular(10)),
+          child: icon,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700)),
+              if (subtitle != null)
+                Text(subtitle!,
+                    style: const TextStyle(
+                        fontSize: 11, color: Color(0xFF6B7686))),
+            ],
+          ),
+        ),
+        trailing,
+      ],
+    ),
+  );
+}
