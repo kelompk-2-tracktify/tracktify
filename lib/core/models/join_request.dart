@@ -5,6 +5,7 @@ class JoinRequest {
   final String status; // pending | approved | declined
   final String? fullName;
   final String? projectName;
+  final String? email;
 
   const JoinRequest({
     required this.id,
@@ -13,6 +14,7 @@ class JoinRequest {
     required this.status,
     this.fullName,
     this.projectName,
+    this.email,
   });
 
   // query admin: select('*, profiles(full_name)')
@@ -23,5 +25,6 @@ class JoinRequest {
     status: j['status'],
     fullName: j['profiles']?['full_name'],
     projectName: j['project_name'],
+    email: j['profiles']?['email'],
   );
 }

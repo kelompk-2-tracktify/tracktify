@@ -9,6 +9,7 @@ import 'package:tracktify/features/auth/landing_screen.dart';
 import 'package:tracktify/features/auth/login_screen.dart';
 import 'package:tracktify/features/auth/sign_up_screen.dart';
 import 'package:tracktify/features/project/manage_task_screen.dart';
+import 'package:tracktify/features/project/task_details_screen.dart';
 import 'package:tracktify/features/task_list/task_list_screen.dart';
 import 'package:tracktify/features/profile/profile_screen.dart';
 import 'package:tracktify/features/join/join_task_screen.dart';
@@ -50,11 +51,7 @@ const _publicRoutes = {
   '/set-password',
 };
 
-const _authOnlyEntry = {
-  '/landing',
-  '/login',
-  '/signup',
-};
+const _authOnlyEntry = {'/landing', '/login', '/signup'};
 
 final routerProvider = Provider<GoRouter>((ref) {
   final auth = Supabase.instance.client.auth;
@@ -80,18 +77,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(
-        path: '/landing',
-        builder: (_, __) => const LandingScreen(),
-      ),
-      GoRoute(
-        path: '/login',
-        builder: (_, __) => const LoginScreen(),
-      ),
-      GoRoute(
-        path: '/signup',
-        builder: (_, __) => const SignUpScreen(),
-      ),
+      GoRoute(path: '/landing', builder: (_, __) => const LandingScreen()),
+      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(path: '/signup', builder: (_, __) => const SignUpScreen()),
       GoRoute(
         path: '/forgot-password',
         builder: (_, __) => const _Placeholder('Forgot Password'),
@@ -105,91 +93,112 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const _Placeholder('Set New Password'),
       ),
 
-      // Layar dengan bottom navigation: Home, Add, dan Profile
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => MainShell(shell: shell),
-        branches: [
-          // Home
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/home',
-                builder: (_, __) => const TaskListScreen(),
-              ),
-            ],
-          ),
+      // Layar dengan bottom navigation: Home, Add, dan Profile.
+      buildMainShellRoute(),
 
-          // Add / Manage Task
-          // /manage-task = membuat tugas baru
-          // /manage-task?id=xxx = membuka tugas untuk diedit
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/manage-task',
-                builder: (_, __) => const ManageTaskScreen(),
-              ),
-            ],
-          ),
-
-          // Profile
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/profile',
-                builder: (_, __) => const ProfileScreen(),
-              ),
-            ],
-          ),
-        ],
-      ),
-
-      // Layar penuh (di luar bottom navigation)
-      GoRoute(
-        path: '/join',
-        builder: (_, __) => const JoinTaskScreen(),
-      ),
-      GoRoute(
-        path: '/project/:id',
-        builder: (_, s) => _Placeholder(
-          'Project ${s.pathParameters['id']}',
-        ),
-      ),
+      // Layar penuh di luar bottom navigation.
+      GoRoute(path: '/join', builder: (_, __) => const JoinTaskScreen()),
     ],
   );
 });
 
 /// Bottom navigation: Home | Add | Profile
+StatefulShellRoute buildMainShellRoute() => StatefulShellRoute.indexedStack(
+  builder: (context, state, shell) => MainShell(
+    shell: shell,
+    showingDetails: state.uri.path.startsWith('/project/'),
+  ),
+  branches: [
+    // Home dan Project Details
+    StatefulShellBranch(
+      routes: [
+        GoRoute(path: '/home', builder: (_, __) => const TaskListScreen()),
+        GoRoute(
+          path: '/project/:id',
+          builder: (_, s) => TaskDetailsScreen(
+            key: ValueKey(s.pathParameters['id']),
+            projectId: s.pathParameters['id']!,
+          ),
+        ),
+      ],
+    ),
+
+    // Add / Manage Task
+    // /manage-task = membuat tugas baru
+    // /manage-task?id=xxx = mengedit tugas yang sudah ada
+    StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: '/manage-task',
+          builder: (_, s) {
+            final id = s.uri.queryParameters['id'];
+            return id == null
+                ? const ManageTaskScreen()
+                : EditProjectLoader(id);
+          },
+        ),
+      ],
+    ),
+
+    // Profile
+    StatefulShellBranch(
+      routes: [
+        GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+      ],
+    ),
+  ],
+);
+
 class MainShell extends StatelessWidget {
   final StatefulNavigationShell shell;
+  final bool showingDetails;
 
   const MainShell({
     super.key,
     required this.shell,
+    this.showingDetails = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: shell.goBranch,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
+      bottomNavigationBar: NavigationBarTheme(
+        data: showingDetails
+            ? const NavigationBarThemeData(
+                backgroundColor: Color(0xFF0B3A7C),
+                indicatorColor: Colors.transparent,
+                iconTheme: WidgetStatePropertyAll(
+                  IconThemeData(color: Colors.white),
+                ),
+                labelTextStyle: WidgetStatePropertyAll(
+                  TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              )
+            : NavigationBarTheme.of(context),
+        child: NavigationBar(
+          selectedIndex: shell.currentIndex,
+          onDestinationSelected: (index) => shell.goBranch(
+            index,
+            initialLocation: showingDetails && index == 0,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.add_circle_outline),
-            label: 'Add',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.add_circle_outline),
+              label: 'Add',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }

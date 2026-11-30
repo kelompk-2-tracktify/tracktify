@@ -4,6 +4,7 @@ class Member {
   final String role; // 'admin' | 'member'
   final String? fullName;
   final String? avatarUrl;
+  final String? email;
 
   const Member({
     required this.projectId,
@@ -11,6 +12,7 @@ class Member {
     required this.role,
     this.fullName,
     this.avatarUrl,
+    this.email,
   });
 
   bool get isAdmin => role == 'admin';
@@ -22,5 +24,6 @@ class Member {
     role: j['role'],
     fullName: j['profiles']?['full_name'],
     avatarUrl: j['profiles']?['avatar_url'],
+    email: j['profiles']?['email'],
   );
 }
