@@ -14,13 +14,9 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  late final TextEditingController _nameCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: ref.read(profileProvider).name);
-  }
+  final _nameCtrl = TextEditingController();
+  bool _nameLoaded = false;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -34,19 +30,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  void _save() {
+  Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       _snack('Nama tidak boleh kosong');
       return;
     }
-    ref.read(profileProvider.notifier).saveName(name);
     FocusScope.of(context).unfocus();
-    _snack('Perubahan disimpan');
+    setState(() => _busy = true);
+    final error = await ref.read(profileProvider.notifier).saveName(name);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    _snack(error ?? 'Perubahan disimpan');
   }
 
   Future<void> _pickPhoto() async {
-    final hasPhoto = ref.read(profileProvider).avatarBytes != null;
+    final hasPhoto = ref.read(profileProvider).value?.avatarUrl != null;
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -77,23 +76,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (choice == null || !mounted) return;
 
     if (choice == 'remove') {
-      ref.read(profileProvider.notifier).removeAvatar();
+      setState(() => _busy = true);
+      final error = await ref.read(profileProvider.notifier).removeAvatar();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (error != null) _snack(error);
       return;
     }
 
     try {
       final picked = await ImagePicker().pickImage(
-        source:
-        choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
         maxWidth: 800,
         imageQuality: 85,
       );
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
+      var ext = picked.name.split('.').last.toLowerCase();
+      if (!const {'jpg', 'jpeg', 'png', 'webp'}.contains(ext)) ext = 'jpg';
       if (!mounted) return;
-      ref.read(profileProvider.notifier).setAvatar(bytes);
+
+      setState(() => _busy = true);
+      final error =
+      await ref.read(profileProvider.notifier).uploadAvatar(bytes, ext);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _snack(error ?? 'Foto diperbarui');
     } catch (e) {
-      if (mounted) _snack('Gagal mengambil foto');
+      if (mounted) {
+        setState(() => _busy = false);
+        _snack('Gagal mengambil foto');
+      }
     }
   }
 
@@ -125,7 +138,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = ref.watch(profileProvider);
+    final async = ref.watch(profileProvider);
+    final p = async.value;
+
+    if (p == null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          child: async.hasError
+              ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Gagal memuat profil'),
+              TextButton(
+                onPressed: () => ref.invalidate(profileProvider),
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          )
+              : const CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    // Isi kolom nama sekali, saat data pertama tiba
+    if (!_nameLoaded) {
+      _nameCtrl.text = p.name;
+      _nameLoaded = true;
+    }
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -149,10 +189,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         CircleAvatar(
                           radius: 26,
                           backgroundColor: const Color(0xFFDCE6FA),
-                          backgroundImage: p.avatarBytes != null
-                              ? MemoryImage(p.avatarBytes!)
+                          backgroundImage: p.avatarUrl != null
+                              ? NetworkImage(p.avatarUrl!)
                               : null,
-                          child: p.avatarBytes == null
+                          child: p.avatarUrl == null
                               ? Text(p.initials,
                               style: const TextStyle(
                                   fontSize: 18,
@@ -201,7 +241,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             _Box(
               padding: EdgeInsets.zero,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(14),
@@ -290,7 +329,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            PrimaryButton(label: 'Save Changes', onPressed: _save),
+            PrimaryButton(
+                label: _busy ? 'Menyimpan...' : 'Save Changes',
+                onPressed: _busy ? () {} : _save),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
