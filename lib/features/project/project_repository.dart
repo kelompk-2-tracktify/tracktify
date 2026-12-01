@@ -6,6 +6,8 @@ import 'package:tracktify/core/models/member.dart';
 import 'package:tracktify/core/models/task.dart';
 import 'package:tracktify/features/project/task_assignee.dart';
 
+import '../../core/deadline.dart';
+
 class SubtaskEditConflict implements Exception {
   const SubtaskEditConflict();
 }
@@ -138,7 +140,7 @@ class ProjectRepository {
     final trimmedTitle = title.trim();
     if (trimmedTitle.isEmpty) throw ArgumentError('Enter a subtask title.');
     final previous = original.toInsertJson();
-    final date = dueDate?.toIso8601String().substring(0, 10);
+    final date = serializeDeadline(dueDate);
     final changes = {
       if (trimmedTitle != original.title.trim()) 'title': trimmedTitle,
       if ((description ?? '').trim() != (original.description ?? '').trim())
@@ -240,7 +242,7 @@ class ProjectRepository {
       params: {
         'p_name': name.trim(),
         'p_description': description?.trim(),
-        'p_due_date': dueDate?.toIso8601String().substring(0, 10),
+        'p_due_date': serializeDeadline(dueDate),
         'p_member_ids': otherMembers.toList(),
         'p_subtasks': subtasks,
       },
@@ -300,7 +302,7 @@ class ProjectRepository {
         .update({
           'name': name.trim(),
           'description': description.trim(),
-          'due_date': dueDate?.toIso8601String().substring(0, 10),
+          'due_date': serializeDeadline(dueDate),
           'status': status,
         })
         .eq('id', id)

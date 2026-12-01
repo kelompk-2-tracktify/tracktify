@@ -52,6 +52,7 @@ class TestProjects extends Fake implements ProjectRepository {
   ];
   String name = 'Integrasi Google';
   String status = 'in_progress';
+  DateTime? dueDate;
   bool deleted = false;
   int requestReads = 0;
   int reads = 0;
@@ -65,6 +66,7 @@ class TestProjects extends Fake implements ProjectRepository {
     id: id,
     name: name,
     inviteCode: 'ABC123',
+    dueDate: dueDate,
     status: status,
     tasks: List.of(tasks),
     members: List.of(members),
@@ -142,6 +144,7 @@ class TestProjects extends Fake implements ProjectRepository {
     expect(projectId, id);
     this.name = name;
     this.status = status;
+    this.dueDate = dueDate;
   }
 }
 
@@ -428,7 +431,9 @@ void main() {
     expect(find.byTooltip('Remove member'), findsOneWidget);
     await press(t, find.byTooltip('Remove member'));
     await press(t, find.text('Remove'));
-    expect(find.text('1 member'), findsOneWidget);
+    expect(repo.members, hasLength(1));
+    expect(find.text('Siti'), findsNothing);
+    expect(find.text('Raka'), findsOneWidget);
     expect(repo.tasks.single.title, 'OAuth');
     await press(t, find.text('Approve').first);
     expect(find.text('1 pending'), findsOneWidget);
@@ -440,16 +445,23 @@ void main() {
   testWidgets('Edit reuses Manage Task, prefills and saves back to detail', (
     t,
   ) async {
-    final repo = TestProjects();
+    final repo = TestProjects()..dueDate = DateTime.utc(2030, 12, 10, 7, 30);
     await open(t, repo);
     await press(t, find.text('Edit'));
     await press(t, find.text('Edit Project'));
     expect(find.byType(ManageTaskScreen), findsOneWidget);
     expect(find.text('Integrasi Google'), findsOneWidget);
+    await press(t, find.text('10 Dec 2030, 15:30 WITA'));
+    await press(t, find.text('11'));
+    await press(t, find.text('OK'));
+    await press(t, find.text('OK'));
+    expect(find.text('11 Dec 2030, 15:30 WITA'), findsOneWidget);
     await t.enterText(find.byType(TextField).first, 'Renamed');
     await press(t, find.text('Save Changes'));
     expect(find.byType(TaskDetailsScreen), findsOneWidget);
     expect(find.text('Renamed'), findsOneWidget);
+    expect(find.text('Deadline: 11 Dec 2030, 15:30 WITA'), findsOneWidget);
+    expect(repo.dueDate!.toUtc().toIso8601String(), '2030-12-11T07:30:00.000Z');
     expect(repo.tasks.length, 1);
   });
 

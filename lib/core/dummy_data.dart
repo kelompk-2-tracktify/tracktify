@@ -1,3 +1,4 @@
+import 'deadline.dart';
 import 'models/project.dart';
 import 'models/task.dart';
 
@@ -7,7 +8,7 @@ final dummyProjects = <Project>[
     name: 'Tugas Besar Mobile',
     description: 'Aplikasi Flutter kelompok',
     inviteCode: 'AB12CD',
-    dueDate: DateTime(2026, 12, 20),
+    dueDate: parseDeadline('2026-12-20'),
     tasks: const [
       Task(id: 't1', projectId: 'p1', title: 'Desain UI', status: TaskStatus.completed),
       Task(id: 't2', projectId: 'p1', title: 'Backend', status: TaskStatus.inProgress),

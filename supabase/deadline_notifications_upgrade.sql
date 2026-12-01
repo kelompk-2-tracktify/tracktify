@@ -1,0 +1,4 @@
+-- Withdrawn before deployment. This file intentionally contains no executable SQL.
+-- Production already schedules tracktify_notification_private.scan_deadline_reminders().
+-- Do not install the public scanner or replace claim_push_delivery from fe1cf30.
+-- See NOTIFICATION_UPGRADE.md for the compatibility review and pending claim tests.

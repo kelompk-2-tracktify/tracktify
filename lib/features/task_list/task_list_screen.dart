@@ -4,10 +4,38 @@ import 'package:go_router/go_router.dart';
 import 'package:tracktify/app/theme.dart';
 import 'package:tracktify/core/models/project.dart';
 import 'package:tracktify/core/widgets/project_card.dart';
+import 'package:tracktify/features/notifications/notification_providers.dart';
 import 'package:tracktify/features/task_list/empty_task_state.dart';
 import 'package:tracktify/features/task_list/task_list_providers.dart';
 
+import '../../core/deadline.dart';
+
 enum TimeFilter { all, today, week, month }
+
+bool matchesDeadlineFilter(
+  TimeFilter filter,
+  DateTime? deadline,
+  DateTime now,
+) {
+  if (filter == TimeFilter.all) return true;
+  if (deadline == null) return false;
+  final current = inDeadlineZone(now);
+  final d = inDeadlineZone(deadline);
+  final today = DateTime.utc(current.year, current.month, current.day);
+  final due = DateTime.utc(d.year, d.month, d.day);
+  switch (filter) {
+    case TimeFilter.today:
+      return due == today;
+    case TimeFilter.week:
+      final start = today.subtract(Duration(days: today.weekday - 1));
+      final end = start.add(const Duration(days: 7));
+      return !due.isBefore(start) && due.isBefore(end);
+    case TimeFilter.month:
+      return due.year == today.year && due.month == today.month;
+    case TimeFilter.all:
+      return true;
+  }
+}
 
 const _timeLabels = {
   TimeFilter.all: 'All Time',
@@ -35,28 +63,8 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   String _status = 'all';
   TimeFilter _time = TimeFilter.all;
 
-  bool _matchesTime(Project p) {
-    if (_time == TimeFilter.all) return true;
-    final d = p.dueDate;
-    if (d == null) return false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final due = DateTime(d.year, d.month, d.day);
-    switch (_time) {
-      case TimeFilter.today:
-        return due == today;
-      case TimeFilter.week:
-        final start = today.subtract(Duration(days: today.weekday - 1));
-        final end = start.add(const Duration(days: 7));
-        return !due.isBefore(start) && due.isBefore(end);
-      case TimeFilter.month:
-        return due.year == today.year && due.month == today.month;
-      case TimeFilter.all:
-        return true;
-    }
-  }
-
   List<Project> _filter(List<Project> all) {
+    final now = DateTime.now();
     final q = _query.trim().toLowerCase();
     return all.where((p) {
       final okStatus = _status == 'all' || p.status == _status;
@@ -64,13 +72,22 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
           q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
           p.tasks.any((t) => t.title.toLowerCase().contains(q));
-      return okStatus && okSearch && _matchesTime(p);
+      return okStatus &&
+          okSearch &&
+          matchesDeadlineFilter(_time, p.dueDate, now);
     }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
+    final unread =
+        ref
+            .watch(notificationsProvider)
+            .value
+            ?.where((item) => !item.isRead)
+            .length ??
+        0;
     final all = projects.value;
     final shown = all == null ? const <Project>[] : _filter(all);
 
@@ -80,9 +97,26 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           children: [
-            const Text(
-              'Task List',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Task List',
+                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: unread == 0
+                      ? 'Notifications'
+                      : 'Notifications ($unread unread)',
+                  onPressed: () => context.push('/notifications'),
+                  icon: Badge.count(
+                    count: unread,
+                    isLabelVisible: unread > 0,
+                    child: const Icon(Icons.notifications_outlined),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             TextField(

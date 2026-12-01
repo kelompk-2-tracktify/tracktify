@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tracktify/core/models/task.dart';
+import 'package:tracktify/core/models/project.dart';
+import 'package:tracktify/features/task_list/task_list_screen.dart';
 import 'package:tracktify/features/project/task_assignee.dart';
 
 void main() {
@@ -10,27 +12,87 @@ void main() {
     'status': TaskStatus.inProgress,
   };
 
-  test('Task reads a date-only deadline', () {
-    final parsed = Task.fromJson({...task, 'due_date': '2026-12-05'});
-    expect(parsed.dueDate, DateTime(2026, 12, 5));
-    expect(parsed.status, TaskStatus.inProgress);
-  });
+  const project = {
+    'id': 'project-1',
+    'name': 'Review',
+    'invite_code': 'ABC',
+    'status': 'in_progress',
+  };
 
-  test('Task accepts absent and null deadlines', () {
-    expect(Task.fromJson(task).dueDate, isNull);
-    expect(Task.fromJson({...task, 'due_date': null}).dueDate, isNull);
-  });
+  test(
+    'Both models read WITA wall time and write the complete UTC instant',
+    () {
+      for (final source in [
+        '2026-12-09T23:30:12.456789Z',
+        '2026-12-10T07:30:12.456789+08:00',
+      ]) {
+        final t = Task.fromJson({...task, 'due_date': source});
+        final p = Project.fromJson({...project, 'due_date': source});
+        for (final d in [t.dueDate!, p.dueDate!]) {
+          expect([d.day, d.hour, d.minute], [10, 7, 30]);
+        }
+        for (final json in [t.toInsertJson(), p.toInsertJson()]) {
+          expect(json['due_date'], '2026-12-09T23:30:12.456789Z');
+        }
+      }
+    },
+  );
 
-  test('Task writes a calendar date or explicit null', () {
-    final dated = Task(
-      id: 't',
-      projectId: 'p',
-      title: 'Review',
-      dueDate: DateTime(2026, 2, 3, 18, 45),
+  test('Legacy date-only values match the 23:59 WITA migration', () {
+    expect(
+      Task.fromJson({...task, 'due_date': '2026-12-05'})
+          .toInsertJson()['due_date'],
+      '2026-12-05T15:59:00.000Z',
     );
-    expect(dated.toInsertJson()['due_date'], '2026-02-03');
-    expect(Task.fromJson(task).toInsertJson(), containsPair('due_date', null));
   });
+
+  test('Both models preserve absent and null deadlines', () {
+    for (final json in [
+      Task.fromJson(task).toInsertJson(),
+      Project.fromJson(project).toInsertJson(),
+      Task.fromJson({...task, 'due_date': null}).toInsertJson(),
+      Project.fromJson({...project, 'due_date': null}).toInsertJson(),
+    ]) {
+      expect(json, containsPair('due_date', null));
+    }
+  });
+
+  test(
+    'Home filters use midnight, Monday and the first of the month in WITA',
+    () {
+      final monday = DateTime.utc(2027, 1, 31, 16); // Feb 1 00:00 WITA
+      final sunday = monday.subtract(const Duration(minutes: 1));
+      for (final filter in [
+        TimeFilter.today,
+        TimeFilter.week,
+        TimeFilter.month,
+      ]) {
+        expect(matchesDeadlineFilter(filter, sunday, monday), isFalse);
+        expect(matchesDeadlineFilter(filter, monday, monday), isTrue);
+      }
+      final nextSunday = monday.add(const Duration(days: 6));
+      expect(
+        matchesDeadlineFilter(TimeFilter.today, nextSunday, monday),
+        isFalse,
+      );
+      expect(
+        matchesDeadlineFilter(TimeFilter.week, nextSunday, monday),
+        isTrue,
+      );
+      expect(
+        matchesDeadlineFilter(
+          TimeFilter.week,
+          monday.add(const Duration(days: 7)),
+          monday,
+        ),
+        isFalse,
+      );
+      expect(
+        matchesDeadlineFilter(TimeFilter.month, nextSunday, monday),
+        isTrue,
+      );
+    },
+  );
 
   const assignment = {
     'task_id': 'task-1',

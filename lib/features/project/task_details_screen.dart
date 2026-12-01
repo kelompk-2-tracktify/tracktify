@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/deadline.dart';
+
 import '../../app/theme.dart';
 import '../../core/models/project.dart';
 import '../task_list/task_list_providers.dart';
@@ -337,6 +339,10 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 : 'No description.',
             style: const TextStyle(color: _muted),
           ),
+          if (p.dueDate != null) ...[
+            const SizedBox(height: 8),
+            Text('Deadline: ${formatDeadline(p.dueDate!)}'),
+          ],
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -521,8 +527,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                MaterialLocalizations.of(context)
-                                    .formatMediumDate(task.dueDate!),
+                                formatDeadline(task.dueDate!),
                                 style: const TextStyle(
                                   color: _muted,
                                   fontSize: 12,

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+
+import '../../core/deadline.dart';
+import '../../core/widgets/deadline_picker.dart';
 
 import '../../app/theme.dart';
 import '../../core/models/project.dart';
@@ -128,12 +130,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
   }
 
   Future<void> _pickDueDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _dueDate ?? DateTime.now(),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100, 12, 31),
-    );
+    final date = await pickDeadline(context, _dueDate);
     if (date != null && mounted) setState(() => _dueDate = date);
   }
 
@@ -362,8 +359,8 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                         Flexible(
                           child: Text(
                             _dueDate == null
-                                ? 'Select a due date'
-                                : DateFormat('MM/dd/yyyy').format(_dueDate!),
+                                ? 'Select a due date and time'
+                                : formatDeadline(_dueDate!),
                             style: _bodyStyle,
                           ),
                         ),

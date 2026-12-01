@@ -13,6 +13,7 @@ import 'package:tracktify/features/project/task_details_screen.dart';
 import 'package:tracktify/features/task_list/task_list_screen.dart';
 import 'package:tracktify/features/profile/profile_screen.dart';
 import 'package:tracktify/features/join/join_task_screen.dart';
+import 'package:tracktify/features/notifications/notifications_screen.dart';
 import 'package:tracktify/features/auth/otp_screen.dart';
 import 'package:tracktify/features/auth/forgot_password_screen.dart';
 import 'package:tracktify/features/auth/set_password_screen.dart';
@@ -112,6 +113,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Layar penuh di luar bottom navigation.
       GoRoute(path: '/join', builder: (_, __) => const JoinTaskScreen()),
+      GoRoute(
+        path: '/notifications',
+        builder: (_, _) => const NotificationsScreen(),
+      ),
     ],
   );
 });
