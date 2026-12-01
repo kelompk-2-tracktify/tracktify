@@ -1,6 +1,6 @@
 # Push Android Tracktify
 
-Proyek Firebase tujuan adalah `tracktify-f0b5f`, nomor proyek `593980168912`, untuk aplikasi Android `com.tracktify.tracktify`. Supabase Auth menentukan pemilik perangkat. Supabase menyimpan isi inbox dan Realtime memperbarui layar. Android menampilkan pesan sistem generik ketika aplikasi di background atau terminated.
+Proyek Firebase tujuan adalah `tracktify-f0b5f`, nomor proyek `593980168912`, untuk aplikasi Android `com.tracktify.tracktify`. Supabase Auth menentukan pemilik perangkat. Supabase menyimpan isi inbox dan Realtime memperbarui layar. Android menampilkan pesan sistem sesuai tipe kejadian ketika aplikasi di background atau terminated.
 
 ## 1. Siapkan pengirim Firebase
 
@@ -51,8 +51,8 @@ from public.push_devices group by platform;
 ```
 
 2. Gunakan akun kedua untuk menghasilkan aktivitas yang memang membuat satu notifikasi bagi akun penguji, misalnya undangan. Di foreground pastikan inbox dan badge berubah sekali melalui Realtime serta status baca tetap sama. Download atau tampilkan isi lengkap hanya melalui inbox yang dilindungi RLS.
-3. Ulangi dengan aplikasi di background, lalu dengan proses dihentikan secara normal. Periksa tray Android: judul **Tracktify**, isi **Kamu memiliki notifikasi baru.** Ketukan membuka inbox, dan Back kembali ke halaman sebelumnya. Buka aplikasi minimal sekali setelah instalasi. Setelah **Force stop** dari Settings, Android memerlukan aplikasi dibuka kembali.
-4. Uji dua perangkat dalam satu akun, rotasi FID, logout online, login akun lain pada HP yang sama, dan logout saat offline. Saat offline pencabutan di server dapat tertunda. Payload generik membatasi paparan, dan sinkronisasi berikutnya dengan bukti instalasi yang sama memperbarui kepemilikan. Inbox selalu mengikuti sesi Supabase aktif.
+3. Ulangi dengan aplikasi di background, lalu dengan proses dihentikan secara normal. Periksa tray Android: untuk undangan, judul **Undangan proyek** dan isi **Ada undangan proyek untukmu.** Untuk tipe lain cocokkan dengan pemetaan di handler. Ketukan membuka inbox, dan Back kembali ke halaman sebelumnya. Buka aplikasi minimal sekali setelah instalasi. Setelah **Force stop** dari Settings, Android memerlukan aplikasi dibuka kembali.
+4. Uji dua perangkat dalam satu akun, rotasi FID, logout online, login akun lain pada HP yang sama, dan logout saat offline. Saat offline pencabutan di server dapat tertunda. Pesan tetap per tipe membatasi paparan nama dan isi proyek, dan sinkronisasi berikutnya dengan bukti instalasi yang sama memperbarui kepemilikan. Inbox selalu mengikuti sesi Supabase aktif.
 5. Periksa **Edge Functions → send-push → Invocations / Logs** dan riwayat Database Webhook. Ringkasan berisi `sent`, `skipped`, `invalid`, `failed` dan kode hasil. `sent` berarti FCM menerima request; tampilan di sistem juga dipengaruhi izin, konektivitas, dan pengaturan perangkat. Batasi akses admin ke riwayat webhook karena payload database dapat berisi isi inbox.
 
 ## Pengiriman berulang dan pemulihan

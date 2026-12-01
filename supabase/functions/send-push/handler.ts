@@ -6,6 +6,25 @@ const scope = "https://www.googleapis.com/auth/firebase.messaging";
 const encoder = new TextEncoder();
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
+// Lock-screen copy must never interpolate inbox content or account details.
+const messages = new Map<string, [string, string]>([
+  ["deadline_1d", ["Pengingat satu hari", "Tenggat tugas tinggal satu hari."]],
+  ["deadline_12h", ["Pengingat 12 jam", "Tenggat tugas tinggal 12 jam."]],
+  ["deadline_1h", ["Jam terakhir", "Segera selesaikan tugas sebelum tenggat."]],
+  ["deadline_weekly", ["Pengingat mingguan", "Periksa tugas yang mendekati tenggat mingguan."]],
+  ["invited", ["Undangan proyek", "Ada undangan proyek untukmu."]],
+  ["invite_accepted", ["Undangan diterima", "Seorang anggota telah menerima undangan proyek."]],
+  ["project_completed", ["Proyek selesai", "Sebuah proyek telah ditandai selesai."]],
+  ["task_completed", ["Subtugas selesai", "Sebuah subtugas telah ditandai selesai."]],
+  ["member_left", ["Anggota keluar", "Seorang anggota telah meninggalkan proyek."]],
+  ["member_removed", ["Keanggotaan berakhir", "Keanggotaanmu dalam sebuah proyek telah berakhir."]],
+  ["task_created", ["Subtugas baru", "Sebuah subtugas telah ditambahkan."]],
+  ["project_deleted", ["Proyek dihapus", "Sebuah proyek telah dihapus."]],
+  ["task_deleted", ["Subtugas dihapus", "Sebuah subtugas telah dihapus."]],
+  ["project_edited", ["Proyek diperbarui", "Detail sebuah proyek telah berubah."]],
+  ["task_edited", ["Subtugas diperbarui", "Detail sebuah subtugas telah berubah."]],
+]);
+
 function base64url(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
@@ -47,10 +66,12 @@ export function createHandler(env: Env, http: typeof fetch = fetch, authorize = 
     }
     const event = await request.json().catch(() => null);
     const row = event?.record;
+    const copy = messages.get(row?.type);
     if (event?.type !== "INSERT" || event.schema !== "public" || event.table !== "notifications" ||
-        !uuid.test(row?.id) || !uuid.test(row?.user_id) || typeof row.type !== "string" || !row.type.length) {
+        !uuid.test(row?.id) || !uuid.test(row?.user_id) || !copy) {
       return new Response(null, { status: 400 });
     }
+    const notification = { title: copy[0], body: copy[1] };
     const counts = { sent: 0, skipped: 0, invalid: 0, failed: 0 };
     const codes = new Set<string>();
     const key = env("SUPABASE_SERVICE_ROLE_KEY");
@@ -80,7 +101,7 @@ export function createHandler(env: Env, http: typeof fetch = fetch, authorize = 
           method: "POST", signal: AbortSignal.timeout(15000),
           headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" },
           body: JSON.stringify({ message: { fid: device.firebase_installation_id,
-            notification: { title: "Tracktify", body: "Kamu memiliki notifikasi baru." },
+            notification,
             data: { notification_id: row.id, type: row.type }, android: { notification: { tag: row.id } } } }),
         });
         if (response.ok) { await finish(true); counts.sent++; return; }

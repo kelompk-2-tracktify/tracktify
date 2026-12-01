@@ -4,7 +4,7 @@ import { createHandler } from "./handler.ts";
 
 const event = { type: "INSERT", schema: "public", table: "notifications",
   record: { id: "a0000000-0000-4000-8000-000000000001", user_id: "b0000000-0000-4000-8000-000000000002",
-    type: "invitation", title: "Private title", body: "Private body" } };
+    type: "invited", title: "Private title", body: "Private body" } };
 
 function fixture(fids = [], fail = {}) {
   // Ephemeral test input; no service account or signed credential is needed.
@@ -51,16 +51,40 @@ test("no recipients is a successful no-op", async () => {
   assert.equal((await (await f.call()).json()).sent, 0);
   assert.deepEqual(f.messages, []);
 });
-test("all FIDs receive only generic text; replay skips completed devices", async () => {
+test("all FIDs receive private-safe invitation copy; replay skips completed devices", async () => {
   const f = fixture(["first","second"]);
   assert.equal((await (await f.call()).json()).sent, 2);
   assert.equal((await (await f.call()).json()).skipped, 2);
   assert.deepEqual(f.messages.map(m => m.fid), ["first","second"]);
   for (const m of f.messages) {
     assert.equal("token" in m, false);
-    assert.deepEqual(m.notification, {title:"Tracktify", body:"Kamu memiliki notifikasi baru."});
+    assert.deepEqual(m.notification, {title:"Undangan proyek", body:"Ada undangan proyek untukmu."});
     assert.deepEqual(m.data, {notification_id:event.record.id, type:event.record.type});
   }
+});
+test("each supported event has distinct lock-screen copy and only routing data", async () => {
+  const expected = {
+    deadline_1d:"Pengingat satu hari", deadline_12h:"Pengingat 12 jam", deadline_1h:"Jam terakhir",
+    deadline_weekly:"Pengingat mingguan", invited:"Undangan proyek", invite_accepted:"Undangan diterima",
+    project_completed:"Proyek selesai", task_completed:"Subtugas selesai", member_left:"Anggota keluar",
+    member_removed:"Keanggotaan berakhir", task_created:"Subtugas baru", project_deleted:"Proyek dihapus",
+    task_deleted:"Subtugas dihapus", project_edited:"Proyek diperbarui", task_edited:"Subtugas diperbarui",
+  };
+  const bodies = new Set();
+  for (const [type,title] of Object.entries(expected)) {
+    const f = fixture(["first"]);
+    assert.equal((await f.call({...event, record:{...event.record,type}})).status, 200);
+    const [message] = f.messages;
+    assert.equal(message.notification.title, title);
+    assert.ok(message.notification.body);
+    assert.doesNotMatch(JSON.stringify(message), /Private title|Private body/);
+    assert.deepEqual(message.data, {notification_id:event.record.id,type});
+    bodies.add(message.notification.body);
+  }
+  assert.equal(bodies.size, Object.keys(expected).length);
+  const f = fixture(["first"]);
+  assert.equal((await f.call({...event, record:{...event.record,type:"unknown"}})).status, 400);
+  assert.deepEqual(f.messages, []);
 });
 test("partial failure preserves successes; only confirmed stale registration is removed", async () => {
   const f = fixture(["gone","busy","ok"], {gone:"UNREGISTERED",busy:"UNAVAILABLE"});
