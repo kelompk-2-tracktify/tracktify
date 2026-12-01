@@ -70,6 +70,7 @@ class ManageTaskScreen extends ConsumerStatefulWidget {
 class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
   final _emailSearch = TextEditingController();
   final _selectedNames = <String, String>{};
+  final _selectedEmails = <String, String>{};
   Timer? _debounce;
   Future<List<Map<String, dynamic>>>? _results;
 
@@ -165,6 +166,9 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     final container = ProviderScope.containerOf(context, listen: false);
+    String? newProjectId;
+    final inviteEmails = _selectedEmails.values.toList();
+    final repo = ref.read(projectRepositoryProvider);
     try {
       if (_editing) {
         final id = widget.project!.id;
@@ -189,21 +193,34 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
         }
         return;
       }
-      await ref
+      newProjectId = await ref
           .read(projectRepositoryProvider)
           .createProject(
-            name: name,
-            description: description,
-            dueDate: _dueDate,
-            memberIds: _selectedMemberIds.toList(),
-            subtasks: List.of(_subtasks),
-          );
+        name: name,
+        description: description,
+        dueDate: _dueDate,
+        memberIds: const [],
+        subtasks: List.of(_subtasks),
+      );
     } catch (_) {
       if (mounted) {
         setState(() => _saving = false);
         _showMessage('Could not save the project. Please try again.');
       }
       return;
+    }
+
+    // Project sudah jadi, jadi gagal kirim undangan tidak membatalkannya
+    var failedInvites = 0;
+    final createdId = newProjectId;
+    if (createdId != null) {
+      for (final email in inviteEmails) {
+        try {
+          await repo.inviteByEmail(createdId, email);
+        } catch (_) {
+          failedInvites++;
+        }
+      }
     }
 
     container.invalidate(projectsProvider);
@@ -218,10 +235,15 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
       _results = null;
       _selectedMemberIds.clear();
       _selectedNames.clear();
+      _selectedEmails.clear();
       _subtasks.clear();
       _dueDate = null;
     });
-    _showMessage('Project saved.');
+    _showMessage(
+      failedInvites == 0
+          ? 'Project saved.'
+          : 'Project saved, but $failedInvites invitation(s) could not be sent.',
+    );
     context.go('/home');
   }
 
@@ -255,6 +277,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
           : () => setState(() {
               _selectedMemberIds.add(id);
               _selectedNames[id] = label;
+              _selectedEmails[id] = profile['email'] as String;
             }),
     );
   }
@@ -444,6 +467,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                             onDeleted: () => setState(() {
                               _selectedMemberIds.remove(id);
                               _selectedNames.remove(id);
+                              _selectedEmails.remove(id);
                             }),
                           ),
                       ],
