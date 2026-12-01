@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:tracktify/app/theme.dart';
 import 'package:tracktify/core/widgets/primary_button.dart';
 import 'package:tracktify/features/auth/auth_repository.dart';
@@ -45,41 +45,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _snack(error ?? 'Perubahan disimpan');
   }
 
-  // Meminta izin kamera. Galeri tidak butuh izin.
-  Future<bool> _ensurePermission(String choice) async {
-    if (choice != 'camera') return true;
-
-    var status = await Permission.camera.status;
-    if (status.isGranted) return true;
-
-    status = await Permission.camera.request();
-    if (status.isGranted) return true;
-    if (!mounted) return false;
-
-    if (status.isPermanentlyDenied) {
-      final open = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Izin kamera dibutuhkan'),
-          content: const Text(
-              'Aktifkan izin kamera di Pengaturan untuk mengambil foto.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Batal')),
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Buka Pengaturan')),
-          ],
-        ),
-      );
-      if (open == true) await openAppSettings();
-    } else {
-      _snack('Izin kamera diperlukan untuk mengambil foto');
-    }
-    return false;
-  }
-
   Future<void> _pickPhoto() async {
     final hasPhoto = ref.read(profileProvider).value?.avatarUrl != null;
     final choice = await showModalBottomSheet<String>(
@@ -120,9 +85,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return;
     }
 
-    // Minta izin kamera dulu (hanya untuk "Ambil foto")
-    if (!await _ensurePermission(choice)) return;
-
     try {
       final picked = await ImagePicker().pickImage(
         source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
@@ -141,6 +103,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       _snack(error ?? 'Foto diperbarui');
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _snack(e.code == 'camera_access_denied'
+          ? 'Izin kamera ditolak. Aktifkan lewat Pengaturan HP.'
+          : 'Gagal mengambil foto');
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
