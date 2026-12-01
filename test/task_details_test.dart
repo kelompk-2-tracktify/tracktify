@@ -431,7 +431,9 @@ void main() {
     expect(find.byTooltip('Remove member'), findsOneWidget);
     await press(t, find.byTooltip('Remove member'));
     await press(t, find.text('Remove'));
-    expect(find.text('1 member'), findsOneWidget);
+    expect(repo.members, hasLength(1));
+    expect(find.text('Siti'), findsNothing);
+    expect(find.text('Raka'), findsOneWidget);
     expect(repo.tasks.single.title, 'OAuth');
     await press(t, find.text('Approve').first);
     expect(find.text('1 pending'), findsOneWidget);

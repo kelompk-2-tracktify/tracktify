@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:tracktify/app/theme.dart';
 import 'package:tracktify/core/models/project.dart';
 import 'package:tracktify/core/widgets/project_card.dart';
+import 'package:tracktify/features/notifications/notification_providers.dart';
 import 'package:tracktify/features/task_list/empty_task_state.dart';
 import 'package:tracktify/features/task_list/task_list_providers.dart';
 
@@ -80,6 +81,13 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   @override
   Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
+    final unread =
+        ref
+            .watch(notificationsProvider)
+            .value
+            ?.where((item) => !item.isRead)
+            .length ??
+        0;
     final all = projects.value;
     final shown = all == null ? const <Project>[] : _filter(all);
 
@@ -89,9 +97,26 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           children: [
-            const Text(
-              'Task List',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Task List',
+                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  tooltip: unread == 0
+                      ? 'Notifications'
+                      : 'Notifications ($unread unread)',
+                  onPressed: () => context.push('/notifications'),
+                  icon: Badge.count(
+                    count: unread,
+                    isLabelVisible: unread > 0,
+                    child: const Icon(Icons.notifications_outlined),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             TextField(

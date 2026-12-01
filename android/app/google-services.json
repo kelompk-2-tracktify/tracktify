@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "593980168912",
+    "project_id": "tracktify-f0b5f",
+    "storage_bucket": "tracktify-f0b5f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:593980168912:android:14c4609a48cc8ae7c1dcd5",
+        "android_client_info": {
+          "package_name": "com.tracktify.tracktify"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAAMnWNs2IAvYeVoTTgcolukLWQLffRtBw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
