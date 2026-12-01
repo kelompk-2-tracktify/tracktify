@@ -158,6 +158,59 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     }
   }
 
+  Future<void> _invite() async {
+    String email = '';
+    final form = GlobalKey<FormState>();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) {
+        void submit() {
+          if (form.currentState!.validate()) {
+            Navigator.pop(dialog, email.trim());
+          }
+        }
+
+        return AlertDialog(
+          title: const Text('Invite by email'),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Email'),
+              onChanged: (v) => email = v,
+              onFieldSubmitted: (_) => submit(),
+              validator: (v) {
+                final t = (v ?? '').trim();
+                return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)
+                    ? null
+                    : 'Enter a valid email address.';
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('Send')),
+          ],
+        );
+      },
+    );
+    if (result == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await repo.inviteByEmail(id, result);
+      if (mounted) _message('Invitation sent to $result.');
+    } on InviteFailure catch (e) {
+      if (mounted) _message(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _copy(String code) async {
     try {
       await Clipboard.setData(ClipboardData(text: code));
@@ -509,7 +562,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             ),
           _heading(
             'Members Management',
-            Text(
+            editing
+                ? _button('Invite', _invite, icon: Icons.person_add_alt_1)
+                : Text(
               '${p.members.length} ${p.members.length == 1 ? 'member' : 'members'}',
               style: const TextStyle(color: _muted, fontSize: 12),
             ),
