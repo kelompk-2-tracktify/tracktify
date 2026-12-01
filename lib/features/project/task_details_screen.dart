@@ -10,6 +10,7 @@ import '../../app/theme.dart';
 import '../../core/models/project.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
+import 'subtask_form_dialog.dart';
 import 'subtask_details.dart';
 import 'task_details_providers.dart';
 
@@ -125,43 +126,17 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   }
 
   Future<void> _add() async {
-    String title = '';
-    final form = GlobalKey<FormState>();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialog) {
-        void submit() {
-          if (form.currentState!.validate()) {
-            Navigator.pop(dialog, title.trim());
-          }
-        }
-
-        return AlertDialog(
-          title: const Text('Add subtask'),
-          content: Form(
-            key: form,
-            child: TextFormField(
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Title'),
-              onChanged: (v) => title = v,
-              onFieldSubmitted: (_) => submit(),
-              validator: (v) => v == null || v.trim().isEmpty
-                  ? 'Enter a subtask title.'
-                  : null,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(onPressed: submit, child: const Text('Add')),
-          ],
-        );
-      },
-    );
+    final result = await showSubtaskFormDialog(context);
     if (result != null && mounted) {
-      await _mutate(() => repo.addSubtask(id, result), 'Subtask added.');
+      await _mutate(
+        () => repo.addSubtask(
+          id,
+          result.title,
+          description: result.description,
+          dueDate: result.dueDate,
+        ),
+        'Subtask added.',
+      );
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:tracktify/core/models/task.dart';
 import 'package:tracktify/features/project/task_assignee.dart';
 
 import '../../core/deadline.dart';
+import 'subtask_draft.dart';
 
 class SubtaskEditConflict implements Exception {
   const SubtaskEditConflict();
@@ -235,18 +236,40 @@ class ProjectRepository {
     DateTime? dueDate,
     List<String> memberIds = const [],
     List<String> subtasks = const [],
+    List<SubtaskDraft> subtaskDetails = const [],
   }) async {
     final otherMembers = memberIds.toSet()..remove(_currentUserId);
-    return await _client.rpc<String>(
+    final projectId = await _client.rpc<String>(
       'create_project_with_details',
       params: {
         'p_name': name.trim(),
         'p_description': description?.trim(),
         'p_due_date': serializeDeadline(dueDate),
         'p_member_ids': otherMembers.toList(),
-        'p_subtasks': subtasks,
+        'p_subtasks': subtaskDetails.isEmpty ? subtasks : <String>[],
       },
     );
+    if (subtaskDetails.isNotEmpty) {
+      try {
+        await _client.from('tasks').insert([
+          for (final task in subtaskDetails)
+            {
+              'project_id': projectId,
+              'title': task.title.trim(),
+              'description': task.description,
+              'due_date': serializeDeadline(task.dueDate),
+            },
+        ]);
+      } catch (_) {
+        // The project was just created by this request. Remove it if its
+        // initial subtasks could not be saved.
+        try {
+          await deleteProject(projectId);
+        } catch (_) {}
+        rethrow;
+      }
+    }
+    return projectId;
   }
 
   Future<List<Project>> fetchMyProjects() async {
@@ -314,11 +337,18 @@ class ProjectRepository {
     await _client.from('projects').delete().eq('id', id).select('id').single();
   }
 
-  Future<void> addSubtask(String projectId, String title) async {
+  Future<void> addSubtask(
+    String projectId,
+    String title, {
+    String? description,
+    DateTime? dueDate,
+  }) async {
     if (title.trim().isEmpty) throw ArgumentError('Enter a subtask title.');
     await _client.from('tasks').insert({
       'project_id': projectId,
       'title': title.trim(),
+      'description': description?.trim(),
+      'due_date': serializeDeadline(dueDate),
     });
   }
 
@@ -357,8 +387,10 @@ class ProjectRepository {
 
   Future<void> inviteByEmail(String projectId, String email) async {
     try {
-      await _client.rpc('invite_by_email',
-          params: {'p_project_id': projectId, 'p_email': email.trim()});
+      await _client.rpc(
+        'invite_by_email',
+        params: {'p_project_id': projectId, 'p_email': email.trim()},
+      );
     } on PostgrestException catch (e) {
       final m = e.message;
       if (m.contains('ALREADY_MEMBER')) {
@@ -375,7 +407,8 @@ class ProjectRepository {
       }
       if (e.code == 'PGRST202') {
         throw InviteFailure(
-            'Invitations are unavailable. The database function must be installed.');
+          'Invitations are unavailable. The database function must be installed.',
+        );
       }
       throw InviteFailure('Could not send the invitation. Try again.');
     }
