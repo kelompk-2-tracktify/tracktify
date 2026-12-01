@@ -187,7 +187,7 @@ void main() {
       '$role list shows only available deadlines below titles on a narrow phone',
       (t) async {
         final repo = AssignmentRepository();
-        final date = DateTime(2030, 12, 25);
+        final date = DateTime.utc(2030, 12, 25, 7, 30);
         repo.tasks.add(
           Task(
             id: 'dated',
@@ -205,8 +205,7 @@ void main() {
           find.byType(ListView),
           const Offset(0, -100),
         );
-        final formatted = MaterialLocalizations.of(t.element(title))
-            .formatMediumDate(date);
+        const formatted = '25 Dec 2030, 15:30 WITA';
         final datedRow = find.widgetWithText(InkWell, repo.tasks.last.title);
         final undatedRow = find.widgetWithText(InkWell, 'OAuth');
         expect(
@@ -285,6 +284,7 @@ void main() {
       await edit(t, 'Description', 'Check integration');
       await details.press(t, label('Deadline: No deadline'));
       await details.press(t, find.text('OK'));
+      await details.press(t, find.text('OK'));
       await status(t);
       await details.press(t, label('Save Changes'));
       expect(repo.tasks.single.title, 'Review');
@@ -297,6 +297,34 @@ void main() {
       expect(repo.tasks.single.dueDate, isNull);
     },
   );
+
+  testWidgets('Changing date or time preserves the other field and cancel preserves the draft', (t) async {
+    final repo = AssignmentRepository();
+    repo.tasks[0] = Task(id: 't', projectId: details.id, title: 'OAuth',
+        dueDate: DateTime.utc(2030, 12, 10, 1));
+    await open(t, repo);
+    final original = label('Deadline: 10 Dec 2030, 09:00 WITA');
+    await details.press(t, original);
+    await details.press(t, find.text('11'));
+    await details.press(t, find.text('OK'));
+    expect(t.widget<TimePickerDialog>(find.byType(TimePickerDialog)).initialTime,
+        const TimeOfDay(hour: 9, minute: 0));
+    await details.press(t, find.text('Cancel'));
+    expect(original, findsOneWidget);
+    await details.press(t, original);
+    await details.press(t, find.text('11'));
+    await details.press(t, find.text('OK'));
+    await details.press(t, find.text('OK'));
+    await details.press(t, label('Deadline: 11 Dec 2030, 09:00 WITA'));
+    await details.press(t, find.text('OK'));
+    await details.press(t, find.byIcon(Icons.keyboard_outlined));
+    final fields = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+    await t.enterText(fields.last, '30');
+    await details.press(t, find.text('OK'));
+    expect(label('Deadline: 11 Dec 2030, 09:30 WITA'), findsOneWidget);
+    await details.press(t, label('Save Changes'));
+    expect(repo.tasks.single.dueDate!.toUtc().toIso8601String(), '2030-12-11T01:30:00.000Z');
+  });
 
   testWidgets('Back protects the draft and returns to Task Details in Edit Mode', (t) async {
     final repo = AssignmentRepository()..setAssignment('m', false);
@@ -373,6 +401,7 @@ void main() {
       await edit(t, 'Title', 'My draft');
       await edit(t, 'Description', 'Local notes');
       await details.press(t, label('Deadline: No deadline'));
+      await details.press(t, find.text('OK'));
       await details.press(t, find.text('OK'));
       await status(t);
       await edit(t, 'Search members by email', 'sit');
@@ -518,7 +547,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    final deadline = DateTime(2030, 12, 25);
+    final deadline = DateTime.utc(2030, 12, 25, 7, 30);
     repo.tasks[0] = Task(
       id: 't',
       projectId: details.id,
@@ -530,8 +559,7 @@ void main() {
     repo.setAssignment('m', false);
     await refresh();
     expect(label('Review'), findsOneWidget);
-    final formatted = MaterialLocalizations.of(t.element(label('Review')))
-        .formatMediumDate(deadline);
+    const formatted = '25 Dec 2030, 15:30 WITA';
     expect(label('Deadline: $formatted'), findsOneWidget);
     expect(label('Latest notes'), findsOneWidget);
     expect(label('Sukarela'), findsOneWidget);

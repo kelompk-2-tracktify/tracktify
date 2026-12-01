@@ -1,3 +1,4 @@
+import '../deadline.dart';
 import 'member.dart';
 import 'task.dart';
 
@@ -36,7 +37,7 @@ class Project {
     name: j['name'],
     description: j['description'],
     inviteCode: j['invite_code'],
-    dueDate: j['due_date'] == null ? null : DateTime.parse(j['due_date']),
+    dueDate: parseDeadline(j['due_date'] as String?),
     status: j['status'],
     createdBy: j['created_by'],
     members: (j['project_members'] as List? ?? [])
@@ -51,7 +52,7 @@ class Project {
   Map<String, dynamic> toInsertJson() => {
     'name': name,
     'description': description,
-    'due_date': dueDate?.toIso8601String().substring(0, 10),
+    'due_date': serializeDeadline(dueDate),
     'status': status,
   };
 }

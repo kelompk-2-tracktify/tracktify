@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+
+import '../deadline.dart';
 
 import '../../app/theme.dart';
 import '../models/project.dart';
@@ -150,7 +151,7 @@ class ProjectCard extends StatelessWidget {
                       Text(
                         project.dueDate == null
                             ? 'No due date'
-                            : DateFormat('d MMM yyyy').format(project.dueDate!),
+                            : formatDeadline(project.dueDate!),
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF6B7686),

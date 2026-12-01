@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/deadline.dart';
+import '../../core/widgets/deadline_picker.dart';
+
 import '../../core/widgets/primary_button.dart';
 import '../../core/models/member.dart';
 import '../../core/models/task.dart';
@@ -267,19 +270,13 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   }
 
   Future<void> _pickDate() async {
-    final initial = _deadline ?? DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(initial.year < 1900 ? initial.year : 1900),
-      lastDate: DateTime(initial.year > 2100 ? initial.year : 2100, 12, 31),
-    );
+    final picked = await pickDeadline(context, _deadline);
     if (mounted && picked != null) setState(() => _deadline = picked);
   }
 
   String _formatDeadline(DateTime? date) => date == null
       ? 'No deadline'
-      : MaterialLocalizations.of(context).formatMediumDate(date);
+      : formatDeadline(date);
 
   Widget _statusControl(String displayedStatus) =>
       DropdownButtonFormField<String>(

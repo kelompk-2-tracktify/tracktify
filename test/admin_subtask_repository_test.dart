@@ -47,7 +47,7 @@ void main() {
     final row = {
       'title': original.title,
       'description': 'New description',
-      'due_date': '2030-06-01',
+      'due_date': '2030-06-01T07:30:00.000123Z',
     };
     respond = (r) {
       row.addAll(r.body.cast<String, String>());
@@ -69,7 +69,7 @@ void main() {
     expect(row, {
       'title': 'Review',
       'description': 'New description',
-      'due_date': '2030-06-01',
+      'due_date': '2030-06-01T07:30:00.000123Z',
     });
   });
 
@@ -77,7 +77,7 @@ void main() {
     respond = (_) => [
       {'id': 't'},
     ];
-    final date = DateTime(2030, 6, 1);
+    final date = DateTime.utc(2030, 6, 1, 7, 30, 0, 0, 123);
     await repo.updateSubtaskDetails(
       original,
       title: original.title,
@@ -86,7 +86,7 @@ void main() {
     );
     expect(requests.single.body, {
       'description': 'Note',
-      'due_date': '2030-06-01',
+      'due_date': '2030-06-01T07:30:00.000123Z',
     });
     expect(requests.single.uri.queryParameters, {
       ...scope,
@@ -109,7 +109,7 @@ void main() {
     expect(requests.last.body, {'due_date': null});
     expect(requests.last.uri.queryParameters, {
       ...scope,
-      'due_date': 'eq.2030-06-01',
+      'due_date': 'eq.2030-06-01T07:30:00.000123Z',
     });
     await repo.updateSubtaskDetails(
       original,
@@ -118,6 +118,19 @@ void main() {
       dueDate: null,
     );
     expect(requests, hasLength(2));
+  });
+
+  test('Subtask deadline conflicts use the previous instant including time', () async {
+    final original = Task(id: 't', projectId: 'p', title: 'Review',
+        dueDate: DateTime.parse('2030-06-01T15:30:00.000123+08:00'));
+    respond = (_) => [];
+    await repo.updateSubtaskDetails(original, title: 'Review', description: null,
+        dueDate: DateTime.parse('2030-06-01T07:30:00.000123Z').toLocal());
+    expect(requests, isEmpty);
+    await expectLater(repo.updateSubtaskDetails(original, title: 'Review', description: null,
+        dueDate: DateTime.utc(2030, 6, 1, 8, 15)), throwsA(isA<SubtaskEditConflict>()));
+    expect(requests.single.uri.queryParameters['due_date'], 'eq.2030-06-01T07:30:00.000123Z');
+    expect(requests.single.body, {'due_date': '2030-06-01T08:15:00.000Z'});
   });
 
   test('A stale title or status cannot overwrite the newer value', () async {

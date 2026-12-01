@@ -1,3 +1,5 @@
+import '../deadline.dart';
+
 class TaskStatus {
   static const todo = 'todo';
   static const inProgress = 'in_progress';
@@ -27,9 +29,7 @@ class Task {
     projectId: j['project_id'],
     title: j['title'],
     description: j['description'],
-    dueDate: j['due_date'] == null
-        ? null
-        : DateTime.parse(j['due_date'] as String),
+    dueDate: parseDeadline(j['due_date'] as String?),
     status: j['status'],
   );
 
@@ -37,7 +37,7 @@ class Task {
     'project_id': projectId,
     'title': title,
     'description': description,
-    'due_date': dueDate?.toIso8601String().substring(0, 10),
+    'due_date': serializeDeadline(dueDate),
     'status': status,
   };
 }

@@ -7,7 +7,34 @@ import 'package:tracktify/core/widgets/project_card.dart';
 import 'package:tracktify/features/task_list/empty_task_state.dart';
 import 'package:tracktify/features/task_list/task_list_providers.dart';
 
+import '../../core/deadline.dart';
+
 enum TimeFilter { all, today, week, month }
+
+bool matchesDeadlineFilter(
+  TimeFilter filter,
+  DateTime? deadline,
+  DateTime now,
+) {
+  if (filter == TimeFilter.all) return true;
+  if (deadline == null) return false;
+  final current = inDeadlineZone(now);
+  final d = inDeadlineZone(deadline);
+  final today = DateTime.utc(current.year, current.month, current.day);
+  final due = DateTime.utc(d.year, d.month, d.day);
+  switch (filter) {
+    case TimeFilter.today:
+      return due == today;
+    case TimeFilter.week:
+      final start = today.subtract(Duration(days: today.weekday - 1));
+      final end = start.add(const Duration(days: 7));
+      return !due.isBefore(start) && due.isBefore(end);
+    case TimeFilter.month:
+      return due.year == today.year && due.month == today.month;
+    case TimeFilter.all:
+      return true;
+  }
+}
 
 const _timeLabels = {
   TimeFilter.all: 'All Time',
@@ -35,28 +62,8 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   String _status = 'all';
   TimeFilter _time = TimeFilter.all;
 
-  bool _matchesTime(Project p) {
-    if (_time == TimeFilter.all) return true;
-    final d = p.dueDate;
-    if (d == null) return false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final due = DateTime(d.year, d.month, d.day);
-    switch (_time) {
-      case TimeFilter.today:
-        return due == today;
-      case TimeFilter.week:
-        final start = today.subtract(Duration(days: today.weekday - 1));
-        final end = start.add(const Duration(days: 7));
-        return !due.isBefore(start) && due.isBefore(end);
-      case TimeFilter.month:
-        return due.year == today.year && due.month == today.month;
-      case TimeFilter.all:
-        return true;
-    }
-  }
-
   List<Project> _filter(List<Project> all) {
+    final now = DateTime.now();
     final q = _query.trim().toLowerCase();
     return all.where((p) {
       final okStatus = _status == 'all' || p.status == _status;
@@ -64,7 +71,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
           q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
           p.tasks.any((t) => t.title.toLowerCase().contains(q));
-      return okStatus && okSearch && _matchesTime(p);
+      return okStatus &&
+          okSearch &&
+          matchesDeadlineFilter(_time, p.dueDate, now);
     }).toList();
   }
 
