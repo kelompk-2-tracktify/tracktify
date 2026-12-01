@@ -1,127 +1,88 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-
-import 'package:tracktify/app/theme.dart';
-import 'package:tracktify/core/widgets/app_text_field.dart';
+import 'package:tracktify/core/widgets/auth_icon_circle.dart';
+import 'package:tracktify/core/widgets/auth_scaffold.dart';
+import 'package:tracktify/core/widgets/auth_text_field.dart';
 import 'package:tracktify/core/widgets/primary_button.dart';
-import 'package:tracktify/features/auth/auth_repository.dart';
-import 'package:tracktify/features/auth/validators.dart';
-import 'package:tracktify/core/widgets/recovery_scaffold.dart';
+import 'package:go_router/go_router.dart';
+import 'auth_repository.dart';
+import 'validators.dart';
 
 class SetPasswordScreen extends ConsumerStatefulWidget {
   const SetPasswordScreen({super.key});
 
   @override
-  ConsumerState<SetPasswordScreen> createState() =>
-      _SetPasswordScreenState();
+  ConsumerState<SetPasswordScreen> createState() => _SetPasswordScreenState();
 }
 
-class _SetPasswordScreenState
-    extends ConsumerState<SetPasswordScreen> {
-  final _form = GlobalKey<FormState>();
-  final _password = TextEditingController();
+class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _pass = TextEditingController();
   final _confirm = TextEditingController();
-
   bool _loading = false;
 
   @override
   void dispose() {
-    _password.dispose();
+    _pass.dispose();
     _confirm.dispose();
     super.dispose();
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  void _msg(Object message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message.toString())));
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-
+    if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-
     try {
-      final auth = ref.read(authRepositoryProvider);
-
-      await auth.updatePassword(_password.text);
-
-      // Akhiri session recovery agar pengguna login kembali
-      // menggunakan password yang baru dibuat.
-      await auth.signOut();
-
+      final repo = ref.read(authRepositoryProvider);
+      await repo.updatePassword(_pass.text); // Menyimpan password baru ke database
+      await repo.signOut(); // Mengakhiri sesi sementara agar user login ulang
       if (!mounted) return;
-
-      context.go('/login');
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password berhasil diperbarui'),
-        ),
-      );
-    } on AuthFailure catch (e) {
-      _showMessage(e.message);
-    } catch (_) {
-      _showMessage('Terjadi kesalahan. Silakan coba lagi.');
+      _msg('Password berhasil diubah. Silakan login.');
+      context.go('/login'); // <-- 2. Ganti Navigator.popUntil jadi ini
+    } catch (e) {
+      if (mounted) _msg(e);
     } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return RecoveryScaffold(
-      illustration: const RecoveryIllustration(
-        icon: Icons.lock,
-        secondaryIcon: Icons.key,
-      ),
+    return AuthScaffold(
+      header: const AuthIconCircle(Icons.vpn_key_outlined),
       title: 'Set New Password',
-      subtitle:
-      'Enter your new password below to regain access.',
+      subtitle: 'Enter your new password below to regain\naccess.',
       child: Form(
-        key: _form,
+        key: _formKey,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppTextField(
+            AuthTextField(
+              controller: _pass,
               label: 'Enter New Password',
               hint: 'Minimum 6 characters',
               icon: Icons.lock_outline,
-              controller: _password,
               isPassword: true,
               validator: validatePassword,
             ),
             const SizedBox(height: 16),
-            AppTextField(
+            AuthTextField(
+              controller: _confirm,
               label: 'Confirm Password',
               hint: 'Re-enter password',
-              icon: Icons.lock_reset_outlined,
-              controller: _confirm,
+              icon: Icons.lock_reset,
               isPassword: true,
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Konfirmasi password wajib diisi';
-                }
-
-                if (value != _password.text) {
-                  return 'Password tidak sama';
-                }
-
-                return null;
-              },
+              validator: (v) => v != _pass.text ? 'Password tidak sama' : null,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             PrimaryButton(
-              label: 'Update Password',
+              label: 'Reset Password',
               loading: _loading,
-              onPressed: _loading ? null : _submit,
+              onPressed: _submit,
             ),
           ],
         ),

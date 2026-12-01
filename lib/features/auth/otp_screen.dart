@@ -1,22 +1,22 @@
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-
-import 'package:tracktify/app/theme.dart';
+import 'package:tracktify/core/widgets/auth_icon_circle.dart';
+import 'package:tracktify/core/widgets/auth_scaffold.dart';
+import 'package:tracktify/core/widgets/otp_field.dart';
 import 'package:tracktify/core/widgets/primary_button.dart';
-import 'package:tracktify/features/auth/auth_repository.dart';
-import 'package:tracktify/core/widgets/recovery_scaffold.dart';
-
-const int recoveryOtpLength = 6;
+import 'package:tracktify/core/widgets/resend_otp_row.dart';
+import 'package:go_router/go_router.dart';
+import 'auth_repository.dart';
+import 'set_password_screen.dart';
 
 class OtpScreen extends ConsumerStatefulWidget {
   final String email;
+  final bool isSignup;
 
   const OtpScreen({
     super.key,
     required this.email,
+    this.isSignup = false, // <-- Tambahkan baris ini (default false)
   });
 
   @override
@@ -24,201 +24,100 @@ class OtpScreen extends ConsumerStatefulWidget {
 }
 
 class _OtpScreenState extends ConsumerState<OtpScreen> {
-  final _otp = TextEditingController();
+  final _code = TextEditingController();
   final _focus = FocusNode();
-
   bool _loading = false;
-  bool _resending = false;
 
   @override
   void initState() {
     super.initState();
-    _otp.addListener(_refresh);
-  }
-
-  void _refresh() {
-    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
   @override
   void dispose() {
-    _otp.removeListener(_refresh);
-    _otp.dispose();
+    _code.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  void _msg(Object message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message.toString())));
   }
 
   Future<void> _verify() async {
-    if (_otp.text.length != recoveryOtpLength) {
-      _showMessage('Masukkan kode OTP lengkap');
+    if (_loading) return;
+    if (_code.text.length != kOtpLength) {
+      _msg('Masukkan $kOtpLength digit kode');
       return;
     }
-
     setState(() => _loading = true);
-
     try {
-      await ref.read(authRepositoryProvider).verifyRecoveryOtp(
-        email: widget.email,
-        token: _otp.text,
-      );
-
-      if (!mounted) return;
-
-      context.push('/set-password');
-    } on AuthFailure catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
+      if (widget.isSignup) {
+        await ref
+            .read(authRepositoryProvider)
+            .verifySignupOtp(widget.email, _code.text);
+      } else {
+        await ref
+            .read(authRepositoryProvider)
+            .verifyResetOtp(widget.email, _code.text);
+        if (!mounted) return;
+        context.go('/set-password'); // <-- 2. Ganti Navigator.pushReplacement jadi ini
       }
+    } catch (e) {
+      if (mounted) {
+        _code.clear();
+        _msg(e);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _resend() async {
-    setState(() => _resending = true);
-
+  Future<bool> _resend() async {
     try {
-      await ref
-          .read(authRepositoryProvider)
-          .sendPasswordResetEmail(widget.email);
-
-      _otp.clear();
-      _showMessage('Kode pemulihan telah dikirim ulang');
-    } on AuthFailure catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) {
-        setState(() => _resending = false);
+      if (widget.isSignup) {
+        await ref.read(authRepositoryProvider).resendSignupOtp(widget.email);
+      } else {
+        await ref.read(authRepositoryProvider).sendResetOtp(widget.email);
       }
+      _code.clear();
+      if (mounted) _msg('Kode baru telah dikirim');
+      return true;
+    } catch (e) {
+      if (mounted) _msg(e);
+      return false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return RecoveryScaffold(
-      illustration: const RecoveryIllustration(
-        icon: Icons.phone_android,
-        secondaryIcon: Icons.lock,
-      ),
+    return AuthScaffold(
+      header: const AuthIconCircle(Icons.phonelink_lock_outlined),
       title: 'Enter OTP',
       subtitle:
-      'Enter the ${recoveryOtpLength}-digit code sent to your registered email address.',
+      'Enter the $kOtpLength-digit code sent to your registered\nemail address',
       child: Column(
         children: [
-          GestureDetector(
-            onTap: () => _focus.requestFocus(),
-            child: Stack(
-              children: [
-                Row(
-                  children: List.generate(
-                    recoveryOtpLength,
-                        (index) {
-                      final value = _otp.text;
-                      final digit = index < value.length
-                          ? value[index]
-                          : '';
-
-                      return Expanded(
-                        child: Container(
-                          height: 64,
-                          margin: EdgeInsets.only(
-                            right: index == recoveryOtpLength - 1
-                                ? 0
-                                : 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F4F8),
-                            border: Border.all(
-                              color: AppColors.fieldBorder,
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            digit,
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.text,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Positioned.fill(
-                  child: Opacity(
-                    opacity: 0,
-                    child: TextField(
-                      controller: _otp,
-                      focusNode: _focus,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(
-                          recoveryOtpLength,
-                        ),
-                      ],
-                      maxLength: recoveryOtpLength,
-                      onSubmitted: (_) => _verify(),
-                      decoration: const InputDecoration(
-                        counterText: '',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          OtpField(
+            controller: _code,
+            focusNode: _focus,
+            onChanged: (v) {
+              if (v.length == kOtpLength) _verify();
+            },
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           PrimaryButton(
             label: 'Verify Code',
             loading: _loading,
-            onPressed: _loading ? null : _verify,
+            onPressed: _verify,
           ),
-          const Divider(height: 32),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Text(
-                "Didn't receive a code? ",
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 13,
-                ),
-              ),
-              TextButton(
-                onPressed: _loading || _resending ? null : _resend,
-                child: _resending
-                    ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                  ),
-                )
-                    : const Text(
-                  'Resend OTP',
-                  style: TextStyle(
-                    decoration: TextDecoration.underline,
-                    color: AppColors.navy,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 16),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          ResendOtpRow(onResend: _resend),
         ],
       ),
     );

@@ -42,13 +42,15 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     if (!_form.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
+      final email = _email.text.trim();
       await ref.read(authRepositoryProvider).signUp(
         fullName: _name.text.trim(),
-        email: _email.text.trim(),
+        email: email,
         password: _password.text,
       );
-      // Konfirmasi email dimatikan, jadi langsung login dan
-      // route guard mengarahkan ke /home
+
+      if (!mounted) return;
+      context.push('/otp', extra: {'email': email, 'isSignup': true});
     } on AuthFailure catch (e) {
       _showError(e.message);
     } finally {
@@ -89,7 +91,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             const SizedBox(height: 16),
             AppTextField(
               label: 'Email',
-              hint: 'name@kampus.ac.id',
+              hint: 'name@gmail.com',
               icon: Icons.mail_outline,
               controller: _email,
               keyboardType: TextInputType.emailAddress,
