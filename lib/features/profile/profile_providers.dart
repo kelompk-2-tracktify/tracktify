@@ -1,19 +1,14 @@
 import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:tracktify/features/profile/profile_repository.dart';
 
 class ProfileData {
   final String name;
   final String email;
+  final String? avatarUrl;
 
-  /// Foto profil. Sementara disimpan di memori (hilang saat aplikasi ditutup).
-  /// Nanti diganti URL dari Supabase Storage.
-  final Uint8List? avatarBytes;
-
-  const ProfileData({
-    required this.name,
-    required this.email,
-    this.avatarBytes,
-  });
+  const ProfileData({required this.name, required this.email, this.avatarUrl});
 
   /// Inisial dari nama, contoh "Raka Pratama" jadi "RP"
   String get initials {
@@ -24,27 +19,67 @@ class ProfileData {
     return (parts.first[0] + parts[1][0]).toUpperCase();
   }
 
-  ProfileData copyWith({String? name, Uint8List? avatarBytes}) => ProfileData(
-    name: name ?? this.name,
-    email: email,
-    avatarBytes: avatarBytes ?? this.avatarBytes,
-  );
+  ProfileData copyWith({String? name, String? avatarUrl, bool clearAvatar = false}) =>
+      ProfileData(
+        name: name ?? this.name,
+        email: email,
+        avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
+      );
 }
 
-/// DUMMY. Nanti isi build(), saveName(), dan setAvatar() memanggil
-/// profile_repository (tabel profiles dan Storage), layar tidak berubah.
-class ProfileNotifier extends Notifier<ProfileData> {
+final profileRepositoryProvider =
+Provider((ref) => ProfileRepository(Supabase.instance.client));
+
+/// Semua aksi mengembalikan pesan error (String) atau null kalau berhasil.
+class ProfileNotifier extends AsyncNotifier<ProfileData> {
+  ProfileRepository get _repo => ref.read(profileRepositoryProvider);
+
   @override
-  ProfileData build() =>
-      const ProfileData(name: 'Raka Pratama', email: 'raka@kampus.ac.id');
+  Future<ProfileData> build() => _repo.fetch();
 
-  void saveName(String name) => state = state.copyWith(name: name.trim());
+  Future<String?> saveName(String name) async {
+    final current = state.value;
+    try {
+      await _repo.updateName(name.trim());
+      if (current != null) state = AsyncData(current.copyWith(name: name.trim()));
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Gagal menyimpan perubahan';
+    }
+  }
 
-  void setAvatar(Uint8List bytes) => state = state.copyWith(avatarBytes: bytes);
+  Future<String?> uploadAvatar(Uint8List bytes, String ext) async {
+    final current = state.value;
+    try {
+      final url = await _repo.uploadAvatar(bytes, ext);
+      if (current != null) state = AsyncData(current.copyWith(avatarUrl: url));
+      return null;
+    } on StorageException catch (e) {
+      return e.message;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Gagal mengunggah foto';
+    }
+  }
 
-  void removeAvatar() =>
-      state = ProfileData(name: state.name, email: state.email);
+  Future<String?> removeAvatar() async {
+    final current = state.value;
+    try {
+      await _repo.removeAvatar();
+      if (current != null) state = AsyncData(current.copyWith(clearAvatar: true));
+      return null;
+    } on StorageException catch (e) {
+      return e.message;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Gagal menghapus foto';
+    }
+  }
 }
 
 final profileProvider =
-NotifierProvider<ProfileNotifier, ProfileData>(ProfileNotifier.new);
+AsyncNotifierProvider<ProfileNotifier, ProfileData>(ProfileNotifier.new);
