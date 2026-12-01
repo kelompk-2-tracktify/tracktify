@@ -35,15 +35,15 @@ class GoRouterRefreshStream extends ChangeNotifier {
   }
 }
 
-class _Placeholder extends StatelessWidget {
-  final String name;
-
-  const _Placeholder(this.name);
-
-  @override
-  Widget build(BuildContext context) =>
-      Scaffold(body: Center(child: Text(name)));
-}
+// class _Placeholder extends StatelessWidget {
+//   final String name;
+//
+//   const _Placeholder(this.name);
+//
+//   @override
+//   Widget build(BuildContext context) =>
+//       Scaffold(body: Center(child: Text(name)));
+// }
 
 const _publicRoutes = {
   '/landing',
@@ -85,7 +85,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/signup', builder: (_, __) => const SignUpScreen()),
       GoRoute(
         path: '/forgot-password',
-        builder: (_, __) => const ForgotPasswordScreen(),
+        builder: (_, _) => const ForgotPasswordScreen(),
       ),
       GoRoute(
         path: '/otp',

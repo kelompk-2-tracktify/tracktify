@@ -67,12 +67,63 @@ class AuthRepository {
     }
   }
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure(
+        'Tidak bisa mengirim email. Periksa koneksi internet.',
+      );
+    }
+  }
+
+  Future<void> verifyRecoveryOtp({
+    required String email,
+    required String token,
+  }) async {
+    try {
+      await _client.auth.verifyOTP(
+        email: email.trim(),
+        token: token.trim(),
+        type: OtpType.recovery,
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure(
+        'Tidak bisa memverifikasi kode. Periksa koneksi internet.',
+      );
+    }
+  }
+
+  Future<void> updatePassword(String password) async {
+    try {
+      await _client.auth.updateUser(
+        UserAttributes(password: password),
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure(
+        'Tidak bisa memperbarui password. Coba lagi.',
+      );
+    }
+  }
+
   String _translate(AuthException e) {
     final m = e.message.toLowerCase();
     if (m.contains('invalid login')) return 'Email atau password salah';
     if (m.contains('already registered')) return 'Email sudah terdaftar';
     if (m.contains('rate limit')) return 'Terlalu banyak percobaan, coba lagi nanti';
     if (m.contains('password')) return 'Password tidak memenuhi syarat';
+    if (m.contains('otp') || m.contains('token')) {
+      return 'Kode OTP tidak valid atau sudah kedaluwarsa';
+    }
+    if (m.contains('user not found')) return 'Akun dengan email tersebut tidak ditemukan';
     return e.message;
   }
 }
