@@ -31,4 +31,25 @@ ThemeData buildTheme() => ThemeData(
       borderSide: const BorderSide(color: AppColors.navy, width: 1.5),
     ),
   ),
+  navigationBarTheme: NavigationBarThemeData(
+    backgroundColor: AppColors.navy,
+    surfaceTintColor: Colors.transparent,
+    indicatorColor: Colors.white.withValues(alpha: 0.2),
+    iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+        color: states.contains(WidgetState.selected)
+            ? Colors.white
+            : Colors.white70,
+      ),
+    ),
+    labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: states.contains(WidgetState.selected)
+            ? Colors.white
+            : Colors.white70,
+      ),
+    ),
+  ),
 );
