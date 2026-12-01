@@ -36,6 +36,34 @@ class AuthRepository {
     }
   }
 
+  Future<void> verifySignupOtp(String email, String code) async {
+    try {
+      await _client.auth.verifyOTP(
+        email: email.trim(),
+        token: code,
+        type: OtpType.signup,
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure('Tidak bisa terhubung. Periksa koneksi internet.');
+    }
+  }
+
+  // Kirim ulang OTP pendaftaran akun baru
+  Future<void> resendSignupOtp(String email) async {
+    try {
+      await _client.auth.resend(
+        type: OtpType.signup,
+        email: email.trim(),
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure('Tidak bisa terhubung. Periksa koneksi internet.');
+    }
+  }
+
   Future<void> signIn(String email, String password) async {
     try {
       await _client.auth.signInWithPassword(email: email, password: password);
@@ -67,11 +95,11 @@ class AuthRepository {
     }
   }
 
-  // BARU: cek apakah akun Google sudah tertaut
+  // cek apakah akun Google sudah tertaut
   bool get isGoogleLinked => (_client.auth.currentUser?.identities ?? [])
       .any((i) => i.provider == 'google');
 
-  // BARU: tautkan akun Google ke user yang sedang login
+  // tautkan akun Google ke user yang sedang login
   Future<void> linkGoogle() async {
     try {
       await GoogleSignIn.instance.initialize(serverClientId: webClientId);
@@ -96,12 +124,55 @@ class AuthRepository {
     }
   }
 
+  // ── Reset password via OTP ──
+
+  // Kirim kode OTP reset password ke email
+  Future<void> sendResetOtp(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(email.trim());
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure('Tidak bisa terhubung. Periksa koneksi internet.');
+    }
+  }
+
+  // Verifikasi OTP (membuat session sementara untuk recovery)
+  Future<void> verifyResetOtp(String email, String code) async {
+    try {
+      await _client.auth.verifyOTP(
+        email: email.trim(),
+        token: code,
+        type: OtpType.recovery,
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure('Tidak bisa terhubung. Periksa koneksi internet.');
+    }
+  }
+
+  // Set password baru (harus setelah verifyResetOtp berhasil)
+  Future<void> updatePassword(String newPassword) async {
+    try {
+      await _client.auth.updateUser(UserAttributes(password: newPassword));
+    } on AuthException catch (e) {
+      throw AuthFailure(_translate(e));
+    } catch (_) {
+      throw AuthFailure('Tidak bisa terhubung. Periksa koneksi internet.');
+    }
+  }
+
   String _translate(AuthException e) {
     final m = e.message.toLowerCase();
     if (m.contains('invalid login')) return 'Email atau password salah';
     if (m.contains('already registered')) return 'Email sudah terdaftar';
     if (m.contains('rate limit')) return 'Terlalu banyak percobaan, coba lagi nanti';
+    if (m.contains('expired') || m.contains('invalid')) return 'Kode salah atau sudah kedaluwarsa';
+    if (m.contains('different from the old')) return 'Password baru tidak boleh sama dengan yang lama';
     if (m.contains('password')) return 'Password tidak memenuhi syarat';
+    if (m.contains('different from the old')) return 'Password baru tidak boleh sama dengan yang lama';
+
     return e.message;
   }
 }

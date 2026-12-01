@@ -13,6 +13,9 @@ import 'package:tracktify/features/project/task_details_screen.dart';
 import 'package:tracktify/features/task_list/task_list_screen.dart';
 import 'package:tracktify/features/profile/profile_screen.dart';
 import 'package:tracktify/features/join/join_task_screen.dart';
+import 'package:tracktify/features/auth/otp_screen.dart';
+import 'package:tracktify/features/auth/forgot_password_screen.dart';
+import 'package:tracktify/features/auth/set_password_screen.dart';
 
 // Layar asli: tambahkan import-nya seiring selesai, ganti _Placeholder
 // import '../features/auth/landing_screen.dart';
@@ -32,15 +35,15 @@ class GoRouterRefreshStream extends ChangeNotifier {
   }
 }
 
-class _Placeholder extends StatelessWidget {
-  final String name;
-
-  const _Placeholder(this.name);
-
-  @override
-  Widget build(BuildContext context) =>
-      Scaffold(body: Center(child: Text(name)));
-}
+// class _Placeholder extends StatelessWidget {
+//   final String name;
+//
+//   const _Placeholder(this.name);
+//
+//   @override
+//   Widget build(BuildContext context) =>
+//       Scaffold(body: Center(child: Text(name)));
+// }
 
 const _publicRoutes = {
   '/landing',
@@ -82,15 +85,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/signup', builder: (_, __) => const SignUpScreen()),
       GoRoute(
         path: '/forgot-password',
-        builder: (_, __) => const _Placeholder('Forgot Password'),
+        builder: (_, _) => const ForgotPasswordScreen(),
       ),
       GoRoute(
         path: '/otp',
-        builder: (_, s) => _Placeholder('OTP ${s.extra ?? ''}'),
+        builder: (_, state) {
+          if (state.extra is Map) {
+            final data = state.extra as Map;
+            return OtpScreen(
+              email: data['email']?.toString() ?? '',
+              isSignup: data['isSignup'] == true,
+            );
+          }
+          // Fallback jika dipanggil dari Forgot Password yang hanya mengirim String
+          final email = state.extra as String? ?? '';
+          return OtpScreen(email: email, isSignup: false);
+        },
       ),
       GoRoute(
         path: '/set-password',
-        builder: (_, __) => const _Placeholder('Set New Password'),
+        builder: (_, __) => const SetPasswordScreen()
       ),
 
       // Layar dengan bottom navigation: Home, Add, dan Profile.
