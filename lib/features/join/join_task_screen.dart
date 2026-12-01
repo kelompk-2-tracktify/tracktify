@@ -27,8 +27,10 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  void _send() {
-    final error = ref.read(joinProvider.notifier).sendRequest(_codeCtrl.text);
+  Future<void> _send() async {
+    final error =
+    await ref.read(joinProvider.notifier).sendRequest(_codeCtrl.text);
+    if (!mounted) return;
     if (error != null) {
       _snack(error);
     } else {
@@ -75,13 +77,13 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _InvitationCard(
                   invitation: inv,
-                  onDecline: () {
-                    notifier.declineInvitation(inv.id);
-                    _snack('Undangan ditolak');
+                  onDecline: () async {
+                    final err = await notifier.declineInvitation(inv.id);
+                    _snack(err ?? 'Undangan ditolak');
                   },
-                  onAccept: () {
-                    notifier.acceptInvitation(inv.id);
-                    _snack('Berhasil bergabung ke ${inv.projectName}');
+                  onAccept: () async {
+                    final err = await notifier.acceptInvitation(inv.id);
+                    _snack(err ?? 'Berhasil bergabung ke ${inv.projectName}');
                   },
                 ),
               ),
@@ -117,9 +119,9 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: _PendingCard(
                 join: p,
-                onCancel: () {
-                  notifier.cancelRequest(p.id);
-                  _snack('Request dibatalkan');
+                onCancel: () async {
+                  final err = await notifier.cancelRequest(p.id);
+                  _snack(err ?? 'Request dibatalkan');
                 },
               ),
             ),
