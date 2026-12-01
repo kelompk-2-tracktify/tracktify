@@ -13,8 +13,8 @@ import 'package:tracktify/features/project/task_details_screen.dart';
 import 'package:tracktify/features/task_list/task_list_screen.dart';
 import 'package:tracktify/features/profile/profile_screen.dart';
 import 'package:tracktify/features/join/join_task_screen.dart';
-import 'package:tracktify/core/widgets/forgot_password_screen.dart';
 import 'package:tracktify/features/auth/otp_screen.dart';
+import 'package:tracktify/features/auth/forgot_password_screen.dart';
 import 'package:tracktify/features/auth/set_password_screen.dart';
 
 // Layar asli: tambahkan import-nya seiring selesai, ganti _Placeholder
@@ -90,9 +90,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/otp',
         builder: (_, state) {
+          if (state.extra is Map) {
+            final data = state.extra as Map;
+            return OtpScreen(
+              email: data['email']?.toString() ?? '',
+              isSignup: data['isSignup'] == true,
+            );
+          }
+          // Fallback jika dipanggil dari Forgot Password yang hanya mengirim String
           final email = state.extra as String? ?? '';
-
-          return OtpScreen(email: email);
+          return OtpScreen(email: email, isSignup: false);
         },
       ),
       GoRoute(
