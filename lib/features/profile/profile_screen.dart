@@ -300,7 +300,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             color: Color(0xFF4285F4))),
                     title: 'Google',
                     trailing: TextButton(
-                      onPressed: () => _snack('Link Google belum tersedia'),
+                      onPressed: () async {
+                        try {
+                          await ref.read(authRepositoryProvider).linkGoogle();
+                          if (mounted) setState(() {});
+                          _snack('Akun Google berhasil ditautkan');
+                        } on AuthFailure catch (e) {
+                          _snack(e.message);
+                        }
+                      },
                       child: const Text('Link',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
