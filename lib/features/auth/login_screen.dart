@@ -75,7 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           children: [
             AppTextField(
               label: 'Email',
-              hint: 'name@kampus.ac.id',
+              hint: 'name@gmail.com',
               icon: Icons.mail_outline,
               controller: _email,
               keyboardType: TextInputType.emailAddress,

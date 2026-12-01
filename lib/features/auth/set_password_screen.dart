@@ -39,11 +39,11 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
     setState(() => _loading = true);
     try {
       final repo = ref.read(authRepositoryProvider);
-      await repo.updatePassword(_pass.text); // Menyimpan password baru ke database
-      await repo.signOut(); // Mengakhiri sesi sementara agar user login ulang
+      await repo.updatePassword(_pass.text);
+      await repo.signOut();
       if (!mounted) return;
       _msg('Password berhasil diubah. Silakan login.');
-      context.go('/login'); // <-- 2. Ganti Navigator.popUntil jadi ini
+      context.go('/login');
     } catch (e) {
       if (mounted) _msg(e);
     } finally {

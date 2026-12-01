@@ -26,8 +26,8 @@ class GoogleButton extends StatelessWidget {
         onPressed: loading ? null : onPressed,
         child: loading
             ? const SizedBox(
-            width: 20,
-            height: 20,
+            width: 40,
+            height: 40,
             child: CircularProgressIndicator(strokeWidth: 2))
             : Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -36,8 +36,8 @@ class GoogleButton extends StatelessWidget {
             // Kalau belum ada, otomatis tampil huruf "G"
             Image.asset(
               'assets/google_logo.png',
-              width: 20,
-              height: 20,
+              width: 40,
+              height: 40,
               errorBuilder: (_, __, ___) => const Text('G',
                   style: TextStyle(
                       fontWeight: FontWeight.bold,

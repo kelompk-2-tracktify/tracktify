@@ -16,7 +16,7 @@ class OtpScreen extends ConsumerStatefulWidget {
   const OtpScreen({
     super.key,
     required this.email,
-    this.isSignup = false, // <-- Tambahkan baris ini (default false)
+    this.isSignup = false,
   });
 
   @override
@@ -64,7 +64,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             .read(authRepositoryProvider)
             .verifyResetOtp(widget.email, _code.text);
         if (!mounted) return;
-        context.go('/set-password'); // <-- 2. Ganti Navigator.pushReplacement jadi ini
+        context.go('/set-password');
       }
     } catch (e) {
       if (mounted) {
@@ -118,6 +118,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
           const Divider(height: 1),
           const SizedBox(height: 12),
           ResendOtpRow(onResend: _resend),
+
+          if (widget.isSignup) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _loading ? null : () => context.pop(),
+              child: const Text('Wrong email address? Change it'),
+            ),
+          ],
         ],
       ),
     );

@@ -165,6 +165,7 @@ class AuthRepository {
 
   String _translate(AuthException e) {
     final m = e.message.toLowerCase();
+    if (m.contains('email not confirmed')) return 'Email belum diverifikasi. Cek kode OTP di Gmail kamu';
     if (m.contains('invalid login')) return 'Email atau password salah';
     if (m.contains('already registered')) return 'Email sudah terdaftar';
     if (m.contains('rate limit')) return 'Terlalu banyak percobaan, coba lagi nanti';
