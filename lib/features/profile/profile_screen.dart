@@ -241,7 +241,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             _Box(
               padding: EdgeInsets.zero,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(14),
