@@ -105,7 +105,7 @@ Commit sering dengan pesan yang jelas, lebih baik banyak commit kecil daripada s
 
 Setiap orang hanya mengubah folder fitur miliknya, supaya jarang bentrok.
 
-- Orang 1: `lib/features/auth/`, `lib/core/`, `lib/app/`, `supabase/`
+- Orang 1: `lib/features/auth/`, `lib/core/`, `../lib/app`, `supabase/`
 - Orang 2: `lib/features/home/`, `lib/features/join/`, `lib/features/profile/`
 - Orang 3: `lib/features/project/`, `lib/features/password/`
 

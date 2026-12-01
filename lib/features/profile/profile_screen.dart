@@ -1,5 +1,3 @@
-import '../notifications/push_messaging_service.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tracktify/app/theme.dart';
 import 'package:tracktify/core/widgets/primary_button.dart';
 import 'package:tracktify/features/auth/auth_repository.dart';
+import 'package:tracktify/features/notifications/push_messaging_service.dart';
 import 'package:tracktify/features/profile/profile_providers.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -20,9 +19,10 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _nameCtrl = TextEditingController();
   final _nameFocus = FocusNode();
+
   bool _nameLoaded = false;
   bool _busy = false;
-  bool _editing = false; // nama dan foto hanya bisa diubah saat true
+  bool _editing = false;
 
   @override
   void dispose() {
@@ -42,13 +42,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   String? _identityEmail(User? user, String provider) {
     final list = user?.identities?.where((i) => i.provider == provider);
+
     if (list == null || list.isEmpty) return null;
+
     return list.first.identityData?['email'] as String?;
   }
 
   Future<void> _linkGoogle() async {
     try {
       await ref.read(authRepositoryProvider).linkGoogle();
+
       try {
         await Supabase.instance.client.auth.refreshSession();
       } catch (_) {}
@@ -59,6 +62,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   void _startEdit() {
     setState(() => _editing = true);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _nameFocus.requestFocus();
     });
@@ -66,6 +70,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   void _cancelEdit(String originalName) {
     FocusScope.of(context).unfocus();
+
     setState(() {
       _nameCtrl.text = originalName;
       _editing = false;
@@ -74,25 +79,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
+
     if (name.isEmpty) {
       _snack('Nama tidak boleh kosong');
       return;
     }
+
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
+
     final error = await ref.read(profileProvider.notifier).saveName(name);
+
     if (!mounted) return;
+
     setState(() {
       _busy = false;
-      if (error == null)
-        _editing = false; // keluar dari mode edit kalau berhasil
+
+      if (error == null) {
+        _editing = false;
+      }
     });
+
     _snack(error ?? 'Perubahan disimpan');
   }
 
   Future<void> _pickPhoto() async {
     if (!_editing) return;
+
     final hasPhoto = ref.read(profileProvider).value?.avatarUrl != null;
+
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -111,7 +126,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             if (hasPhoto)
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.red,
+                ),
                 title: const Text(
                   'Hapus foto',
                   style: TextStyle(color: Colors.red),
@@ -122,39 +140,60 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       ),
     );
+
     if (choice == null || !mounted) return;
 
     if (choice == 'remove') {
       setState(() => _busy = true);
+
       final error = await ref.read(profileProvider.notifier).removeAvatar();
+
       if (!mounted) return;
+
       setState(() => _busy = false);
+
       if (error != null) _snack(error);
+
       return;
     }
 
     try {
       final picked = await ImagePicker().pickImage(
-        source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        source: choice == 'camera'
+            ? ImageSource.camera
+            : ImageSource.gallery,
         maxWidth: 800,
         imageQuality: 85,
       );
+
       if (picked == null) return;
+
       final bytes = await picked.readAsBytes();
+
       var ext = picked.name.split('.').last.toLowerCase();
-      if (!const {'jpg', 'jpeg', 'png', 'webp'}.contains(ext)) ext = 'jpg';
+
+      if (!const {'jpg', 'jpeg', 'png', 'webp'}.contains(ext)) {
+        ext = 'jpg';
+      }
+
       if (!mounted) return;
 
       setState(() => _busy = true);
+
       final error = await ref
           .read(profileProvider.notifier)
           .uploadAvatar(bytes, ext);
+
       if (!mounted) return;
+
       setState(() => _busy = false);
+
       _snack(error ?? 'Foto diperbarui');
     } on PlatformException catch (e) {
       if (!mounted) return;
+
       setState(() => _busy = false);
+
       _snack(
         e.code == 'camera_access_denied'
             ? 'Izin kamera ditolak. Aktifkan lewat Pengaturan HP.'
@@ -189,15 +228,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ],
       ),
     );
+
     if (ok != true || !mounted) return;
+
     try {
-      // Router otomatis pindah ke /landing setelah sesi berakhir
+      // Lepaskan registrasi push sebelum mengakhiri sesi pengguna.
       final auth = ref.read(authRepositoryProvider);
+
       await ref.read(pushServiceProvider)?.beforeLogout();
+
       await auth.signOut();
     } catch (e) {
       if (mounted) {
+        // Pulihkan status push apabila proses logout gagal.
         ref.read(pushServiceProvider)?.logoutFailed();
+
         _snack('Gagal keluar, coba lagi');
       }
     }
@@ -208,16 +253,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final async = ref.watch(profileProvider);
     final p = async.value;
 
-    // Status akun Google diambil dari data pengguna di Supabase Auth
-    final authUser =
-        ref.watch(currentUserProvider).value ??
+    // Status akun Google diambil dari data pengguna di Supabase Auth.
+    final authUser = ref.watch(currentUserProvider).value ??
         Supabase.instance.client.auth.currentUser;
+
     final googleLinked = _hasProvider(authUser, 'google');
 
     ref.listen(currentUserProvider, (prev, next) {
       final was = _hasProvider(prev?.value, 'google');
       final now = _hasProvider(next.value, 'google');
-      if (!was && now) _snack('Akun Google berhasil ditautkan');
+
+      if (!was && now) {
+        _snack('Akun Google berhasil ditautkan');
+      }
     });
 
     if (p == null) {
@@ -240,7 +288,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     }
 
-    // Isi kolom nama sekali, saat data pertama tiba
+    // Isi kolom nama sekali, saat data pertama tiba.
     if (!_nameLoaded) {
       _nameCtrl.text = p.name;
       _nameLoaded = true;
@@ -252,31 +300,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           children: [
-            // Judul + tombol Edit
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Profile',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                if (!_editing)
-                  TextButton.icon(
-                    onPressed: _startEdit,
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text(
-                      'Edit',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-              ],
+            // Judul Profile.
+            const Text(
+              'Profile',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+              ),
             ),
+
             const SizedBox(height: 16),
 
-            // Kartu avatar
+            // Kartu avatar + nama + email + Edit.
             _Box(
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   GestureDetector(
                     onTap: _editing ? _pickPhoto : null,
@@ -300,7 +338,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 )
                               : null,
                         ),
-                        // Ikon kamera hanya muncul saat mode edit
+
+                        // Ikon kamera hanya muncul saat mode edit.
                         if (_editing)
                           Positioned(
                             right: -2,
@@ -325,13 +364,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                   ),
+
                   const SizedBox(width: 12),
+
+                  // Nama + Email.
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
@@ -340,6 +384,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         const SizedBox(height: 2),
                         Text(
                           p.email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF6B7686),
@@ -348,16 +394,49 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                   ),
+
+                  // Tombol Edit di dalam kartu profil.
+                  if (!_editing)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: TextButton.icon(
+                        onPressed: _startEdit,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF0A3B7A),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          size: 17,
+                          color: Color(0xFF0A3B7A),
+                        ),
+                        label: const Text(
+                          'Edit',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0A3B7A),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
+
             const SizedBox(height: 16),
 
-            // Name dan Email
+            // Name dan Email.
             _Box(
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
+                  // NAME.
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -390,35 +469,50 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                   ),
-                  const Divider(height: 1, color: Color(0xFFE6ECF2)),
+
+                  const Divider(
+                    height: 1,
+                    color: Color(0xFFE6ECF2),
+                  ),
+
+                  // EMAIL.
                   Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const _FieldLabel('EMAIL'),
-                        const SizedBox(height: 4),
-                        Text(
-                          p.email,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _FieldLabel('EMAIL'),
+                          const SizedBox(height: 4),
+                          Text(
+                            p.email,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
+
             const SizedBox(height: 20),
 
-            // Connected Accounts
+            // Connected Accounts.
             const Text(
               'Connected Accounts',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
+
             const SizedBox(height: 10),
+
             _Box(
               padding: EdgeInsets.zero,
               child: Column(
@@ -449,9 +543,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                   ),
-                  const Divider(height: 1, color: Color(0xFFE6ECF2)),
+
+                  const Divider(
+                    height: 1,
+                    color: Color(0xFFE6ECF2),
+                  ),
+
                   _AccountRow(
-                    icon: const Icon(Icons.mail_outline, size: 20),
+                    icon: const Icon(
+                      Icons.mail_outline,
+                      size: 20,
+                    ),
                     title: 'Email',
                     subtitle: p.email,
                     trailing: const _ConnectedBadge(),
@@ -459,20 +561,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ],
               ),
             ),
+
             const SizedBox(height: 20),
 
-            // Save dan Batal hanya muncul saat mode edit
+            // Save dan Batal hanya muncul saat mode edit.
             if (_editing) ...[
               PrimaryButton(
                 label: _busy ? 'Menyimpan...' : 'Save Changes',
                 onPressed: _busy ? () {} : _save,
               ),
+
               const SizedBox(height: 12),
+
               SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+                  style: OutlinedButton.styleFrom(
+                    shape: const StadiumBorder(),
+                  ),
                   onPressed: _busy ? null : () => _cancelEdit(p.name),
                   child: const Text(
                     'Cancel',
@@ -487,7 +594,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFFB3261E),
-                    side: const BorderSide(color: Color(0xFFB3261E)),
+                    side: const BorderSide(
+                      color: Color(0xFFB3261E),
+                    ),
                     shape: const StadiumBorder(),
                   ),
                   onPressed: _logout,
@@ -508,35 +617,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 class _Box extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  const _Box({required this.child, this.padding = const EdgeInsets.all(14)});
+
+  const _Box({
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+  });
 
   @override
   Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: padding,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.fieldBorder),
-    ),
-    child: child,
-  );
+        width: double.infinity,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.fieldBorder,
+          ),
+        ),
+        child: child,
+      );
 }
 
 class _FieldLabel extends StatelessWidget {
   final String text;
+
   const _FieldLabel(this.text);
 
   @override
   Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 10,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.8,
-      color: Color(0xFF6B7686),
-    ),
-  );
+        text,
+        style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: Color(0xFF6B7686),
+        ),
+      );
 }
 
 class _AccountRow extends StatelessWidget {
@@ -544,6 +660,7 @@ class _AccountRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget trailing;
+
   const _AccountRow({
     required this.icon,
     required this.title,
@@ -553,46 +670,49 @@ class _AccountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    child: Row(
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xFFEFF3F7),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: icon,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 10,
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF3F7),
+                borderRadius: BorderRadius.circular(10),
               ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF6B7686),
+              child: icon,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-            ],
-          ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF6B7686),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            trailing,
+          ],
         ),
-        trailing,
-      ],
-    ),
-  );
+      );
 }
 
 class _ConnectedBadge extends StatelessWidget {
@@ -600,18 +720,21 @@ class _ConnectedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: const Color(0xFFD9F5E3),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: const Text(
-      'Connected',
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        color: Color(0xFF1B7A43),
-      ),
-    ),
-  );
+        padding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 4,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFFD9F5E3),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Text(
+          'Connected',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF1B7A43),
+          ),
+        ),
+      );
 }
