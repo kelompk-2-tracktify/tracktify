@@ -67,6 +67,35 @@ class AuthRepository {
     }
   }
 
+  // BARU: cek apakah akun Google sudah tertaut
+  bool get isGoogleLinked => (_client.auth.currentUser?.identities ?? [])
+      .any((i) => i.provider == 'google');
+
+  // BARU: tautkan akun Google ke user yang sedang login
+  Future<void> linkGoogle() async {
+    try {
+      await GoogleSignIn.instance.initialize(serverClientId: webClientId);
+      final account = await GoogleSignIn.instance.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) throw AuthFailure('Token Google tidak ditemukan');
+      await _client.auth.linkIdentityWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+      );
+      await _client.auth.refreshSession();
+    } on AuthFailure {
+      rethrow;
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      if (m.contains('already')) {
+        throw AuthFailure('Akun Google ini sudah terhubung ke akun lain');
+      }
+      throw AuthFailure('Gagal menautkan akun Google');
+    } catch (_) {
+      throw AuthFailure('Link Google dibatalkan atau gagal');
+    }
+  }
+
   String _translate(AuthException e) {
     final m = e.message.toLowerCase();
     if (m.contains('invalid login')) return 'Email atau password salah';
