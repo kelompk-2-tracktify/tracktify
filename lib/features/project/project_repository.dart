@@ -12,6 +12,13 @@ class SubtaskEditConflict implements Exception {
   const SubtaskEditConflict();
 }
 
+class InviteFailure implements Exception {
+  final String message;
+  InviteFailure(this.message);
+  @override
+  String toString() => message;
+}
+
 class ProjectRepository {
   final SupabaseClient _client;
 
@@ -346,6 +353,32 @@ class ProjectRepository {
         .eq('status', 'pending')
         .select('id')
         .single();
+  }
+
+  Future<void> inviteByEmail(String projectId, String email) async {
+    try {
+      await _client.rpc('invite_by_email',
+          params: {'p_project_id': projectId, 'p_email': email.trim()});
+    } on PostgrestException catch (e) {
+      final m = e.message;
+      if (m.contains('ALREADY_MEMBER')) {
+        throw InviteFailure('This person is already a member.');
+      }
+      if (m.contains('ALREADY_INVITED')) {
+        throw InviteFailure('An invitation is already pending for this email.');
+      }
+      if (m.contains('INVALID_EMAIL')) {
+        throw InviteFailure('Enter a valid email address.');
+      }
+      if (m.contains('NOT_ADMIN')) {
+        throw InviteFailure('Only admins can invite members.');
+      }
+      if (e.code == 'PGRST202') {
+        throw InviteFailure(
+            'Invitations are unavailable. The database function must be installed.');
+      }
+      throw InviteFailure('Could not send the invitation. Try again.');
+    }
   }
 
   Future<void> approveRequest(String id) async {
