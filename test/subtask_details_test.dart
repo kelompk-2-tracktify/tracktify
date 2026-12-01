@@ -5,7 +5,7 @@ import 'package:tracktify/features/project/task_details_providers.dart';
 import 'package:tracktify/core/models/member.dart';
 import 'package:tracktify/core/models/task.dart';
 import 'package:tracktify/features/project/project_repository.dart';
-import 'package:tracktify/features/project/subtask_details_dialog.dart';
+import 'package:tracktify/features/project/subtask_details.dart';
 import 'package:tracktify/features/project/task_assignee.dart';
 
 import 'task_details_test.dart' as details;
@@ -135,12 +135,12 @@ class AssignmentRepository extends details.TestProjects {
   }
 }
 
-Finder inDialog(Finder finder) =>
-    find.descendant(of: find.byType(SubtaskDetailsDialog), matching: finder);
-Finder label(String text) => inDialog(find.text(text));
+Finder inDetails(Finder finder) =>
+    find.descendant(of: find.byType(SubtaskDetails), matching: finder);
+Finder label(String text) => inDetails(find.text(text));
 
 Future<void> edit(WidgetTester t, String field, String value) async {
-  final target = inDialog(find.widgetWithText(TextField, field));
+  final target = inDetails(find.widgetWithText(TextField, field));
   await t.ensureVisible(target);
   await t.enterText(target, value);
   await t.pumpAndSettle();
@@ -166,11 +166,12 @@ void main() {
     await details.open(t, AssignmentRepository());
     Future<void> checkReadOnly() async {
       await details.press(t, find.text('OAuth'));
+      expect(find.byType(AlertDialog), findsOneWidget);
       expect(label('OAuth'), findsOneWidget);
       expect(label('Deadline: No deadline'), findsOneWidget);
       expect(label('Status: Completed'), findsOneWidget);
-      expect(inDialog(find.byType(TextField)), findsNothing);
-      expect(label('Save'), findsNothing);
+      expect(inDetails(find.byType(TextField)), findsNothing);
+      expect(label('Save Changes'), findsNothing);
       expect(label('Saya akan mengerjakan'), findsNothing);
       await details.press(t, label('Close'));
     }
@@ -254,13 +255,13 @@ void main() {
       await details.press(t, find.byTooltip('Delete subtask'));
       expect(find.text('Delete subtask?'), findsOneWidget);
       expect(
-        find.byType(SubtaskDetailsDialog, skipOffstage: false),
+        find.byType(SubtaskDetails, skipOffstage: false),
         findsNothing,
       );
       await details.press(t, find.text('Cancel'));
       expect(find.text('Delete subtask?'), findsNothing);
       expect(
-        find.byType(SubtaskDetailsDialog, skipOffstage: false),
+        find.byType(SubtaskDetails, skipOffstage: false),
         findsNothing,
       );
       expect(find.text('OAuth'), findsOneWidget);
@@ -273,8 +274,11 @@ void main() {
     (t) async {
       final repo = AssignmentRepository();
       await open(t, repo);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.widgetWithText(AppBar, 'Subtask Details'), findsOneWidget);
+      expect(label('Assignees'), findsOneWidget);
       await edit(t, 'Title', '  ');
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(label('Enter a subtask title.'), findsOneWidget);
       await edit(t, 'Title', 'Review');
       expect(label('Enter a subtask title.'), findsNothing);
@@ -282,24 +286,30 @@ void main() {
       await details.press(t, label('Deadline: No deadline'));
       await details.press(t, find.text('OK'));
       await status(t);
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.tasks.single.title, 'Review');
       expect(repo.tasks.single.description, 'Check integration');
       expect(repo.tasks.single.dueDate, isNotNull);
       expect(repo.tasks.single.status, TaskStatus.inProgress);
       await details.press(t, find.text('Review'));
       await details.press(t, find.byTooltip('Clear deadline'));
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.tasks.single.dueDate, isNull);
     },
   );
 
-  testWidgets('Cancel discards edited details and a draft removal', (t) async {
+  testWidgets('Back protects the draft and returns to Task Details in Edit Mode', (t) async {
     final repo = AssignmentRepository()..setAssignment('m', false);
     await open(t, repo);
     await edit(t, 'Title', 'Draft');
     await details.press(t, find.byTooltip('Remove assignee'));
-    await details.press(t, label('Cancel'));
+    await details.press(t, find.byType(BackButton));
+    await details.press(t, find.text('Keep editing'));
+    expect(label('Draft'), findsOneWidget);
+    await details.press(t, find.byType(BackButton));
+    await details.press(t, find.text('Discard'));
+    expect(find.text('Task Details'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
     expect(repo.writes, isEmpty);
     expect(repo.tasks.single.title, 'OAuth');
     expect(repo.assignments['m']!.isRequired, isFalse);
@@ -320,7 +330,7 @@ void main() {
     await details.press(t, find.byTooltip('Add required assignee'));
     expect(find.byTooltip('Add required assignee'), findsNothing);
     expect(repo.writes, isEmpty);
-    await details.press(t, label('Save'));
+    await details.press(t, label('Save Changes'));
     expect(repo.writes, ['assign m']);
     expect(repo.assignments['m']!.isRequired, isTrue);
   });
@@ -340,7 +350,7 @@ void main() {
     await edit(t, 'Search members by email', 'example');
     await details.press(t, find.byTooltip('Add required assignee').first);
     await details.press(t, find.byTooltip('Add required assignee'));
-    await details.press(t, label('Save'));
+    await details.press(t, label('Save Changes'));
     expect(repo.assignments.keys, unorderedEquals(['m', 'b']));
     await details.press(t, find.text('OAuth'));
     await details.press(
@@ -350,7 +360,7 @@ void main() {
         matching: find.byTooltip('Remove assignee'),
       ),
     );
-    await details.press(t, label('Save'));
+    await details.press(t, label('Save Changes'));
     expect(repo.assignments.keys, ['b']);
     expect(repo.writes, ['assign m', 'assign b', 'remove m']);
   });
@@ -373,11 +383,11 @@ void main() {
         title: 'Newer title',
         description: 'Server notes',
       );
-      await details.press(t, label('Save'));
-      Finder save() => inDialog(find.widgetWithText(FilledButton, 'Save'));
+      await details.press(t, label('Save Changes'));
+      Finder save() => inDetails(find.widgetWithText(FilledButton, 'Save Changes'));
       void expectDraft() {
         expect(
-          inDialog(find.textContaining('diubah oleh Admin lain')),
+          inDetails(find.textContaining('diubah oleh Admin lain')),
           findsOneWidget,
         );
         expect(label('My draft'), findsOneWidget);
@@ -410,7 +420,7 @@ void main() {
       await details.press(t, label('Muat Ulang Data Terbaru'));
       await details.press(t, find.text('Muat Ulang'));
       expect(
-        inDialog(find.textContaining('Assignments unavailable')),
+        inDetails(find.textContaining('Assignments unavailable')),
         findsOneWidget,
       );
       expectDraft();
@@ -434,7 +444,7 @@ void main() {
       expect(t.widget<FilledButton>(save()).onPressed, isNotNull);
       expect(repo.writes, isEmpty);
       await edit(t, 'Title', 'Revised');
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.tasks.single.title, 'Revised');
     },
   );
@@ -444,16 +454,16 @@ void main() {
     (t) async {
       final repo = AssignmentRepository()..setAssignment('m', false);
       await open(t, repo);
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.writes, isEmpty);
       await details.press(t, find.text('OAuth'));
       await details.press(t, label('Jadikan wajib'));
       expect(repo.assignments['m']!.isRequired, isFalse);
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.assignments['m']!.isRequired, isTrue);
       await details.press(t, find.text('OAuth'));
       await details.press(t, find.byTooltip('Remove assignee'));
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.writes, ['assign m', 'remove m']);
     },
   );
@@ -465,7 +475,7 @@ void main() {
     await open(t, repo, admin: false);
     expect(label('OAuth'), findsOneWidget);
     expect(label('Status: Completed'), findsOneWidget);
-    expect(inDialog(find.byType(TextField)), findsNothing);
+    expect(inDetails(find.byType(TextField)), findsNothing);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     await details.press(t, label('Saya akan mengerjakan'));
     expect(label('Siti'), findsOneWidget);
@@ -500,7 +510,7 @@ void main() {
     final repo = AssignmentRepository();
     await open(t, repo, admin: false);
     final container = ProviderScope.containerOf(
-      t.element(find.byType(SubtaskDetailsDialog)),
+      t.element(find.byType(SubtaskDetails)),
     );
     Future<void> refresh() async {
       container.invalidate(taskDetailsProvider(details.id));
@@ -574,7 +584,7 @@ void main() {
     expect(repo.writes, isEmpty);
     expect(repo.tasks.single.status, TaskStatus.cancelled);
     expect(
-      inDialog(find.textContaining('Status sudah berubah')),
+      inDetails(find.textContaining('Status sudah berubah')),
       findsOneWidget,
     );
     expect(label('Updated'), findsOneWidget);
@@ -600,9 +610,9 @@ void main() {
       await open(t, repo);
       await edit(t, 'Title', 'Saved title');
       await details.press(t, label('Jadikan wajib'));
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(
-        inDialog(find.textContaining('Could not assign a member')),
+        inDetails(find.textContaining('Could not assign a member')),
         findsOneWidget,
       );
       expect(repo.assignmentReads, 2);
@@ -610,7 +620,7 @@ void main() {
       expect(label('Sukarela'), findsOneWidget);
       repo.failAssignment = false;
       await details.press(t, label('Jadikan wajib'));
-      await details.press(t, label('Save'));
+      await details.press(t, label('Save Changes'));
       expect(repo.writes, ['details', 'assign m']);
     },
   );

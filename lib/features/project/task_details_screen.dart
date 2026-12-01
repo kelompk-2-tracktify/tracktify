@@ -8,7 +8,7 @@ import '../../app/theme.dart';
 import '../../core/models/project.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
-import 'subtask_details_dialog.dart';
+import 'subtask_details.dart';
 import 'task_details_providers.dart';
 
 const _muted = Color(0xff475a74);
@@ -431,16 +431,25 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             InkWell(
               onTap: _busy
                   ? null
-                  : () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => SubtaskDetailsDialog(
+                  : () {
+                      final details = SubtaskDetails(
                         task: task,
                         isAdmin: admin,
                         editMode: editing,
                         userId: access.userId,
-                      ),
-                    ),
+                      );
+                      if (editing) {
+                        Navigator.of(context, rootNavigator: true).push(
+                          MaterialPageRoute<void>(builder: (_) => details),
+                        );
+                      } else {
+                        showDialog<void>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => details,
+                        );
+                      }
+                    },
               child: _box(
                 _row(
                   Column(
