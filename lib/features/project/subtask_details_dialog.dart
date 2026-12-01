@@ -18,12 +18,14 @@ const subtaskStatusLabels = {
 class SubtaskDetailsDialog extends ConsumerStatefulWidget {
   final Task task;
   final bool isAdmin;
+  final bool editMode;
   final String userId;
 
   const SubtaskDetailsDialog({
     super.key,
     required this.task,
     required this.isAdmin,
+    required this.editMode,
     required this.userId,
   });
 
@@ -50,6 +52,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
   bool _loading = true;
   bool _hasConflict = false;
 
+  bool get _canEdit => widget.isAdmin && widget.editMode;
   ProjectRepository get repo => ref.read(projectRepositoryProvider);
   String get project => widget.task.projectId;
   String get taskId => widget.task.id;
@@ -58,7 +61,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
   void initState() {
     super.initState();
     _resetTask(widget.task);
-    if (widget.isAdmin) _load();
+    if (_canEdit) _load();
   }
 
   void _resetTask(Task task) {
@@ -177,7 +180,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
   Future<void> _submit() async {
     if (_saving || !_ready || _hasConflict) return;
     final title = _title.text.trim();
-    if (widget.isAdmin && title.isEmpty) {
+    if (_canEdit && title.isEmpty) {
       setState(() => _titleError = 'Enter a subtask title.');
       return;
     }
@@ -258,7 +261,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
         ],
         onChanged: (value) {
           if (value == null || value == displayedStatus) return;
-          if (widget.isAdmin) {
+          if (_canEdit) {
             setState(() => _status = value);
           } else {
             _submitMember(
@@ -341,7 +344,6 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
   );
 
   Widget _content([MemberSubtask? member]) {
-    final admin = widget.isAdmin;
     final assignees = member?.assignees ?? _draft.values;
     final mine = assignees.where((a) => a.userId == widget.userId).firstOrNull;
     final status = member?.task.status ?? _status;
@@ -363,14 +365,14 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
             _error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        if ((admin && _loading) || _saving) const LinearProgressIndicator(),
-        if (admin && !_ready && !_loading)
+        if ((_canEdit && _loading) || _saving) const LinearProgressIndicator(),
+        if (_canEdit && !_ready && !_loading)
           TextButton(
             onPressed: () => _load(reloadTask: true),
             child: const Text('Retry'),
           ),
         if (_ready || member != null) ...[
-          if (admin) ...[
+          if (_canEdit) ...[
             TextField(
               controller: _title,
               onChanged: (value) {
@@ -416,7 +418,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
             ),
             Text('Deadline: ${_formatDeadline(member.task.dueDate)}'),
           ],
-          if (admin || mine != null)
+          if (_canEdit || (!widget.isAdmin && mine != null))
             _statusControl(status)
           else
             Text('Status: ${subtaskStatusLabels[status]}'),
@@ -435,7 +437,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
                         ? 'Wajib'
                         : 'Sukarela',
                   ),
-                  trailing: admin
+                  trailing: _canEdit
                       ? IconButton(
                           tooltip: 'Remove assignee',
                           icon: const Icon(Icons.person_remove_outlined),
@@ -446,16 +448,16 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
                         )
                       : null,
                 ),
-                if (admin && !a.isRequired && !_promoted.contains(a.userId))
+                if (_canEdit && !a.isRequired && !_promoted.contains(a.userId))
                   TextButton(
                     onPressed: () => setState(() => _promoted.add(a.userId)),
                     child: const Text('Jadikan wajib'),
                   ),
               ],
             ),
-          if (admin)
+          if (_canEdit)
             _memberSearch()
-          else if (mine == null)
+          else if (!widget.isAdmin && mine == null)
             FilledButton(
               onPressed: () => _submitMember(
                 'join subtask',
@@ -463,7 +465,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
               ),
               child: const Text('Saya akan mengerjakan'),
             )
-          else if (!mine.isRequired)
+          else if (!widget.isAdmin && mine != null && !mine.isRequired)
             OutlinedButton(
               onPressed: () => _submitMember(
                 'leave subtask',
@@ -471,7 +473,7 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
               ),
               child: const Text('Berhenti mengerjakan'),
             )
-          else
+          else if (!widget.isAdmin)
             const Text('Ditugaskan oleh Admin'),
         ],
       ],
@@ -516,16 +518,16 @@ class _SubtaskDetailsDialogState extends ConsumerState<SubtaskDetailsDialog> {
           absorbing: _saving,
           child: ExcludeFocus(
             excluding: _saving,
-            child: widget.isAdmin ? _content() : _memberContent(),
+            child: _canEdit ? _content() : _memberContent(),
           ),
         ),
       ),
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child: Text(widget.isAdmin ? 'Cancel' : 'Close'),
+          child: Text(_canEdit ? 'Cancel' : 'Close'),
         ),
-        if (widget.isAdmin)
+        if (_canEdit)
           FilledButton(
             onPressed: _ready && !_saving && !_hasConflict
                 ? () => _submit()

@@ -152,6 +152,7 @@ Future<void> open(
   bool admin = true,
 }) async {
   await details.open(t, repo, userId: admin ? 'a' : 'm');
+  if (admin) await details.press(t, find.text('Edit'));
   await details.press(t, find.text('OAuth'));
 }
 
@@ -161,6 +162,25 @@ Future<void> status(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('Admin subtask is read-only before Edit and after Done', (t) async {
+    await details.open(t, AssignmentRepository());
+    Future<void> checkReadOnly() async {
+      await details.press(t, find.text('OAuth'));
+      expect(label('OAuth'), findsOneWidget);
+      expect(label('Deadline: No deadline'), findsOneWidget);
+      expect(label('Status: Completed'), findsOneWidget);
+      expect(inDialog(find.byType(TextField)), findsNothing);
+      expect(label('Save'), findsNothing);
+      expect(label('Saya akan mengerjakan'), findsNothing);
+      await details.press(t, label('Close'));
+    }
+
+    await checkReadOnly();
+    await details.press(t, find.text('Edit'));
+    await details.press(t, find.text('Done'));
+    await checkReadOnly();
+  });
+
   for (final role in ['Admin', 'Member']) {
     testWidgets(
       '$role list shows only available deadlines below titles on a narrow phone',
@@ -230,6 +250,7 @@ void main() {
     (t) async {
       final repo = AssignmentRepository();
       await details.open(t, repo);
+      await details.press(t, find.text('Edit'));
       await details.press(t, find.byTooltip('Delete subtask'));
       expect(find.text('Delete subtask?'), findsOneWidget);
       expect(

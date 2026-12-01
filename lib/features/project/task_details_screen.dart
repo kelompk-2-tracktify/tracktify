@@ -26,6 +26,14 @@ class TaskDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
+  bool _editing = false;
+
+  @override
+  void didUpdateWidget(TaskDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectId != widget.projectId) _editing = false;
+  }
+
   bool _busy = false;
   String get id => widget.projectId;
   ProjectRepository get repo => ref.read(projectRepositoryProvider);
@@ -251,7 +259,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
     ],
   );
 
-  Widget _information(Project p, bool admin) {
+  Widget _information(Project p, bool editing) {
     final (bg, fg) = switch (p.status) {
       'completed' => (const Color(0xffdcfce7), const Color(0xff166534)),
       'cancelled' => (const Color(0xfffee2e2), _danger),
@@ -304,13 +312,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
               ),
             ),
           ),
-          if (admin) ...[
+          if (editing) ...[
             const Divider(),
             Wrap(
               spacing: 8,
               children: [
                 _button(
-                  'Edit',
+                  'Edit Project',
                   () => context.push('/manage-task?id=$id'),
                   bg: const Color(0xff646970),
                 ),
@@ -399,6 +407,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   Widget _content(ProjectAccess access) {
     final p = access.project;
     final admin = access.isAdmin;
+    final editing = admin && _editing;
     return RefreshIndicator(
       onRefresh: () async {
         _refresh();
@@ -412,10 +421,10 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           if (admin && _busy) const LinearProgressIndicator(),
-          _information(p, admin),
+          _information(p, editing),
           _heading(
             'Subtask Management',
-            admin ? _button('Add', _add, icon: Icons.add) : null,
+            editing ? _button('Add', _add, icon: Icons.add) : null,
           ),
           if (p.tasks.isEmpty) _box(const Text('No subtasks yet.')),
           for (final task in p.tasks)
@@ -428,6 +437,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                       builder: (_) => SubtaskDetailsDialog(
                         task: task,
                         isAdmin: admin,
+                        editMode: editing,
                         userId: access.userId,
                       ),
                     ),
@@ -465,7 +475,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _badge(subtaskStatusLabels[task.status] ?? task.status),
-                      if (admin)
+                      if (editing)
                         IconButton(
                           tooltip: 'Delete subtask',
                           icon: const Icon(
@@ -507,7 +517,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                       bg: member.isAdmin ? _blue : _pale,
                       fg: AppColors.navy,
                     ),
-                    if (admin &&
+                    if (editing &&
                         member.role == 'member' &&
                         member.userId != access.userId)
                       IconButton(
@@ -531,7 +541,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                 ),
               ),
             ),
-          if (admin)
+          if (editing)
             _requests(p)
           else if (p.members.any(
             (m) => m.userId == access.userId && m.role == 'member',
@@ -587,6 +597,13 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           'Task Details',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        actions: [
+          if (access?.isAdmin == true)
+            TextButton(
+              onPressed: _busy ? null : () => setState(() => _editing = !_editing),
+              child: Text(_editing ? 'Done' : 'Edit'),
+            ),
+        ],
         leading: BackButton(
           onPressed: () {
             if (context.canPop()) {
