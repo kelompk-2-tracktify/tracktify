@@ -105,14 +105,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/set-password',
-        builder: (_, __) => const SetPasswordScreen()
+        builder: (_, __) => const SetPasswordScreen(),
       ),
 
       // Layar dengan bottom navigation: Home, Add, dan Profile.
       buildMainShellRoute(),
 
       // Layar penuh di luar bottom navigation.
-      GoRoute(path: '/join', builder: (_, __) => const JoinTaskScreen()),
+      GoRoute(
+        path: '/join',
+        builder: (_, state) => JoinTaskScreen(
+          invitationId: state.uri.queryParameters['invitation'],
+        ),
+      ),
       GoRoute(
         path: '/notifications',
         builder: (_, _) => const NotificationsScreen(),
@@ -137,6 +142,7 @@ StatefulShellRoute buildMainShellRoute() => StatefulShellRoute.indexedStack(
           builder: (_, s) => TaskDetailsScreen(
             key: ValueKey(s.pathParameters['id']),
             projectId: s.pathParameters['id']!,
+            highlightedTaskId: s.uri.queryParameters['task'],
           ),
         ),
       ],

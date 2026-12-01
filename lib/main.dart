@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
 import 'features/notifications/push_messaging_service.dart';
+import 'features/notifications/notification_providers.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -39,6 +40,11 @@ class TracktifyApp extends ConsumerWidget {
     );
     return service == null
         ? app
-        : PushNavigation(service: service, router: router, child: app);
+        : PushNavigation(
+            service: service,
+            router: router,
+            repository: ref.read(notificationRepositoryProvider),
+            child: app,
+          );
   }
 }

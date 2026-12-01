@@ -42,6 +42,12 @@ User user(String id) => User(
 );
 
 class TestInbox extends Fake implements NotificationRepository {
+  bool projectExists = true;
+  @override
+  Future<bool> canOpenProject(String id) async => projectExists;
+
+  @override
+  Future<bool> canOpenTask(String projectId, String taskId) async => false;
   final listeners = <String, void Function()>{};
   final rows = <String, List<InboxNotification>>{};
   final actions = <String>[];
@@ -130,7 +136,9 @@ void main() {
     ),
   ]) {
     testWidgets('Tap ${scenario.type} opens ${scenario.path}', (t) async {
-      final repo = TestInbox()..failMarkRead = scenario.fails;
+      final repo = TestInbox()
+        ..failMarkRead = scenario.fails
+        ..projectExists = scenario.type != 'member_removed';
       repo.rows['alice'] = [
         item(
           'Notice',

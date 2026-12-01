@@ -21,7 +21,12 @@ const _danger = Color(0xffb42318);
 
 class TaskDetailsScreen extends ConsumerStatefulWidget {
   final String projectId;
-  const TaskDetailsScreen({super.key, required this.projectId});
+  final String? highlightedTaskId;
+  const TaskDetailsScreen({
+    super.key,
+    required this.projectId,
+    this.highlightedTaskId,
+  });
 
   @override
   ConsumerState<TaskDetailsScreen> createState() => _TaskDetailsScreenState();
@@ -263,11 +268,14 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         ),
       );
 
-  Widget _box(Widget child) => Container(
+  Widget _box(Widget child, {bool highlighted = false}) => Container(
     margin: const EdgeInsets.only(bottom: 8),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     decoration: BoxDecoration(
-      border: Border.all(color: AppColors.fieldBorder),
+      border: Border.all(
+        color: highlighted ? AppColors.navy : AppColors.fieldBorder,
+        width: highlighted ? 2 : 1,
+      ),
       borderRadius: BorderRadius.circular(14),
     ),
     child: child,
@@ -563,6 +571,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                     ],
                   ),
                 ),
+                highlighted: widget.highlightedTaskId == task.id,
               ),
             ),
           _heading(
@@ -570,9 +579,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
             editing
                 ? _button('Invite', _invite, icon: Icons.person_add_alt_1)
                 : Text(
-              '${p.members.length} ${p.members.length == 1 ? 'member' : 'members'}',
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
+                    '${p.members.length} ${p.members.length == 1 ? 'member' : 'members'}',
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
           ),
           for (final member in p.members)
             _box(
@@ -669,7 +678,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
         actions: [
           if (access?.isAdmin == true)
             TextButton(
-              onPressed: _busy ? null : () => setState(() => _editing = !_editing),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _editing = !_editing),
               child: Text(_editing ? 'Done' : 'Edit'),
             ),
         ],
