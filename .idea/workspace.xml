@@ -22,14 +22,14 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="aacf14b9-aa38-4f09-97fd-b3779e269586" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/libraries/Dart_Packages.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/libraries/Dart_Packages.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/libraries/Flutter_Plugins.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/libraries/Flutter_Plugins.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/docs/PANDUAN_GIT.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/PANDUAN_GIT.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/app/router.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/app/router.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/core/widgets/google_button.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/core/widgets/google_button.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/features/auth/auth_repository.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/auth_repository.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/auth/forgot_password_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/forgot_password_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/auth/login_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/login_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/auth/otp_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/otp_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/auth/set_password_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/set_password_screen.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/features/auth/validators.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/validators.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tracktify.iml" beforeDir="false" afterPath="$PROJECT_DIR$/tracktify.iml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -39,7 +39,7 @@
   <component name="ClangdSettings">
     <option name="formatViaClangd" value="false" />
   </component>
-  <component name="ExecutionTargetManager" SELECTED_TARGET="device_and_snapshot_combo_box_target[PhysicalDevice::serial=RRCY10799KK]" />
+  <component name="ExecutionTargetManager" SELECTED_TARGET="device_and_snapshot_combo_box_target[LocalEmulator::path=C:\Users\LENOVO LOQ\.android\avd\Medium_Phone.avd]" />
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
       <list>
@@ -89,7 +89,8 @@
     "RunOnceActivity.readMode.enableVisualFormatting": "true",
     "cf.first.check.clang-format": "false",
     "cidr.known.project.marker": "true",
-    "git-widget-placeholder": "develop",
+    "dart.analysis.tool.window.visible": "false",
+    "git-widget-placeholder": "feature/OTP",
     "io.flutter.project.isFirstOpen": "true",
     "kotlin-language-version-configured": "true",
     "last_opened_file_path": "D:/Tracktify/docs",
@@ -105,6 +106,7 @@
       <recent name="D:\Tracktify\docs" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="D:\Tracktify\lib\features\auth" />
       <recent name="D:\Tracktify\lib\core\widgets" />
       <recent name="D:\Tracktify\supabase" />
       <recent name="D:\Tracktify" />
