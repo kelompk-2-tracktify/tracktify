@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/theme.dart';
 import '../../core/deadline.dart';
 import '../../core/widgets/deadline_picker.dart';
 
@@ -19,6 +20,23 @@ const subtaskStatusLabels = {
   TaskStatus.cancelled: 'Cancelled',
 };
 
+const _outline = Color(0xFFCBD9EA);
+const _secondary = Color(0xFF475A74);
+const _bodyStyle = TextStyle(fontSize: 14, color: AppColors.text);
+const _labelStyle = TextStyle(
+  fontSize: 12,
+  fontWeight: FontWeight.w600,
+  color: AppColors.text,
+);
+const _fieldDecoration = InputDecoration(
+  isDense: true,
+  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+  enabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.all(Radius.circular(12)),
+    borderSide: BorderSide(color: _outline),
+  ),
+);
+
 class SubtaskDetails extends ConsumerStatefulWidget {
   final Task task;
   final bool isAdmin;
@@ -34,8 +52,7 @@ class SubtaskDetails extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<SubtaskDetails> createState() =>
-      _SubtaskDetailsState();
+  ConsumerState<SubtaskDetails> createState() => _SubtaskDetailsState();
 }
 
 class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
@@ -49,6 +66,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   final _promoted = <String>{};
   AsyncValue<List<Member>>? _search;
   int _searchVersion = 0;
+  String _assigneeQuery = '';
   String? _error;
   String? _titleError;
   bool _ready = false;
@@ -274,9 +292,99 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
     if (mounted && picked != null) setState(() => _deadline = picked);
   }
 
-  String _formatDeadline(DateTime? date) => date == null
-      ? 'No deadline'
-      : formatDeadline(date);
+  String _formatDeadline(DateTime? date) =>
+      date == null ? 'No deadline' : formatDeadline(date);
+
+  Widget _readOnlyField(String value, {int minLines = 1}) => InputDecorator(
+    decoration: _fieldDecoration,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minLines == 1 ? 20 : 72),
+      child: Text(value, style: _bodyStyle),
+    ),
+  );
+
+  Widget _detailsCard(MemberSubtask? member) {
+    final task = member?.task ?? _task;
+    final deadline = _canEdit ? _deadline : task.dueDate;
+    return _SectionCard(
+      children: [
+        const Text('Title', style: _labelStyle),
+        const SizedBox(height: 4),
+        if (_canEdit)
+          TextField(
+            controller: _title,
+            style: _bodyStyle,
+            onChanged: (value) {
+              if (value.trim().isNotEmpty && _titleError != null) {
+                setState(() => _titleError = null);
+              }
+            },
+            decoration: _fieldDecoration.copyWith(
+              hintText: 'Enter a subtask title',
+              errorText: _titleError,
+            ),
+          )
+        else
+          _readOnlyField(task.title),
+        const SizedBox(height: 16),
+        const Text('Task Description', style: _labelStyle),
+        const SizedBox(height: 4),
+        if (_canEdit)
+          TextField(
+            controller: _description,
+            style: _bodyStyle,
+            minLines: 3,
+            maxLines: 6,
+            decoration: _fieldDecoration.copyWith(
+              hintText: 'Enter a subtask description',
+            ),
+          )
+        else
+          _readOnlyField(
+            (task.description ?? '').isEmpty
+                ? 'No description.'
+                : task.description!,
+            minLines: 3,
+          ),
+        const SizedBox(height: 16),
+        const Text('Due Date', style: _labelStyle),
+        const SizedBox(height: 4),
+        InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: _canEdit ? _pickDate : null,
+          child: InputDecorator(
+            decoration: _fieldDecoration,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 16,
+                  color: _secondary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    deadline == null
+                        ? (_canEdit
+                              ? 'Select a due date and time'
+                              : 'No deadline')
+                        : _formatDeadline(deadline),
+                    style: _bodyStyle,
+                  ),
+                ),
+                if (_canEdit && deadline != null)
+                  IconButton(
+                    tooltip: 'Clear deadline',
+                    onPressed: () => setState(() => _deadline = null),
+                    icon: const Icon(Icons.clear),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _statusControl(String displayedStatus) =>
       DropdownButtonFormField<String>(
@@ -321,9 +429,10 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   Widget _memberSearch() => Column(
     children: [
       TextField(
-        decoration: const InputDecoration(
-          labelText: 'Search members by email',
-          helperText: 'Enter at least 3 characters',
+        style: _bodyStyle,
+        decoration: _fieldDecoration.copyWith(
+          hintText: 'Search members by email...',
+          prefixIcon: const Icon(Icons.search),
         ),
         onChanged: _searchMembers,
       ),
@@ -399,114 +508,90 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
             child: const Text('Retry'),
           ),
         if (_ready || member != null) ...[
-          if (_canEdit) ...[
-            TextField(
-              controller: _title,
-              onChanged: (value) {
-                setState(() {
-                  if (value.trim().isNotEmpty) _titleError = null;
-                });
-              },
-              decoration: InputDecoration(
-                labelText: 'Title',
-                errorText: _titleError,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _description,
-              onChanged: (_) => setState(() {}),
-              minLines: 3,
-              maxLines: null,
-              decoration: const InputDecoration(labelText: 'Description'),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TextButton.icon(
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Text('Deadline: ${_formatDeadline(_deadline)}'),
-                ),
-                if (_deadline != null)
-                  IconButton(
-                    tooltip: 'Clear deadline',
-                    onPressed: () => setState(() => _deadline = null),
-                    icon: const Icon(Icons.clear),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ] else ...[
-            Text(
-              member!.task.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Text(
-              (member.task.description ?? '').isEmpty
-                  ? 'No description.'
-                  : member.task.description!,
-            ),
-            Text('Deadline: ${_formatDeadline(member.task.dueDate)}'),
-          ],
+          _detailsCard(member),
+          const SizedBox(height: 22),
           if (_canEdit || (!widget.isAdmin && mine != null))
             _statusControl(status)
           else
             Text('Status: ${subtaskStatusLabels[status]}'),
-          Divider(height: _canEdit ? 32 : null),
-          Text('Assignees', style: Theme.of(context).textTheme.titleMedium),
-          if (assignees.isEmpty) const Text('No assignees yet.'),
-          for (final a in assignees)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(a.fullName ?? a.email ?? a.userId),
-                  subtitle: Text(
-                    a.isRequired || _promoted.contains(a.userId)
-                        ? 'Wajib'
-                        : 'Sukarela',
+          const SizedBox(height: 22),
+          _SectionCard(
+            children: [
+              const Text(
+                'Assignees',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              if (!_canEdit)
+                TextField(
+                  style: _bodyStyle,
+                  decoration: _fieldDecoration.copyWith(
+                    hintText: 'Search assignees...',
+                    prefixIcon: const Icon(Icons.search),
                   ),
-                  trailing: _canEdit
-                      ? IconButton(
-                          tooltip: 'Remove assignee',
-                          icon: const Icon(Icons.person_remove_outlined),
-                          onPressed: () => setState(() {
-                            _draft.remove(a.userId);
-                            _promoted.remove(a.userId);
-                          }),
-                        )
-                      : null,
+                  onChanged: (value) => setState(
+                    () => _assigneeQuery = value.trim().toLowerCase(),
+                  ),
                 ),
-                if (_canEdit && !a.isRequired && !_promoted.contains(a.userId))
-                  TextButton(
-                    onPressed: () => setState(() => _promoted.add(a.userId)),
-                    child: const Text('Jadikan wajib'),
+              if (assignees.isEmpty) const Text('No assignees yet.'),
+              for (final a in assignees)
+                if (_canEdit ||
+                    (a.fullName ?? '').toLowerCase().contains(_assigneeQuery) ||
+                    (a.email ?? '').toLowerCase().contains(_assigneeQuery))
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(a.fullName ?? a.email ?? a.userId),
+                        subtitle: Text(
+                          a.isRequired || _promoted.contains(a.userId)
+                              ? 'Wajib'
+                              : 'Sukarela',
+                        ),
+                        trailing: _canEdit
+                            ? IconButton(
+                                tooltip: 'Remove assignee',
+                                icon: const Icon(Icons.person_remove_outlined),
+                                onPressed: () => setState(() {
+                                  _draft.remove(a.userId);
+                                  _promoted.remove(a.userId);
+                                }),
+                              )
+                            : null,
+                      ),
+                      if (_canEdit &&
+                          !a.isRequired &&
+                          !_promoted.contains(a.userId))
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _promoted.add(a.userId)),
+                          child: const Text('Jadikan wajib'),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          if (_canEdit)
-            _memberSearch()
-          else if (!widget.isAdmin && mine == null)
-            FilledButton(
-              onPressed: () => _submitMember(
-                'join subtask',
-                () => repo.joinSubtask(project, taskId),
-              ),
-              child: const Text('Saya akan mengerjakan'),
-            )
-          else if (!widget.isAdmin && mine != null && !mine.isRequired)
-            OutlinedButton(
-              onPressed: () => _submitMember(
-                'leave subtask',
-                () => repo.leaveSubtask(project, taskId),
-              ),
-              child: const Text('Berhenti mengerjakan'),
-            )
-          else if (!widget.isAdmin)
-            const Text('Ditugaskan oleh Admin'),
+              if (_canEdit)
+                _memberSearch()
+              else if (!widget.isAdmin && mine == null)
+                FilledButton(
+                  onPressed: () => _submitMember(
+                    'join subtask',
+                    () => repo.joinSubtask(project, taskId),
+                  ),
+                  child: const Text('Saya akan mengerjakan'),
+                )
+              else if (!widget.isAdmin && mine != null && !mine.isRequired)
+                OutlinedButton(
+                  onPressed: () => _submitMember(
+                    'leave subtask',
+                    () => repo.leaveSubtask(project, taskId),
+                  ),
+                  child: const Text('Berhenti mengerjakan'),
+                )
+              else if (!widget.isAdmin)
+                const Text('Ditugaskan oleh Admin'),
+            ],
+          ),
         ],
       ],
     );
@@ -547,21 +632,21 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
         child: _canEdit ? _content() : _memberContent(),
       ),
     );
-    if (_canEdit) {
-      return PopScope<void>(
-        canPop: !_saving && !_hasDraft,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_saving && _hasDraft) _confirmDiscard();
-        },
-        child: Scaffold(
-          appBar: AppBar(title: const Text('Subtask Details')),
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  content,
+    return PopScope<void>(
+      canPop: !_saving && !(_canEdit && _hasDraft),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving && _canEdit && _hasDraft) _confirmDiscard();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Subtask Details')),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                content,
+                if (_canEdit) ...[
                   const SizedBox(height: 20),
                   PrimaryButton(
                     label: 'Save Changes',
@@ -569,25 +654,31 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
                     onPressed: _ready && !_hasConflict ? _submit : null,
                   ),
                 ],
-              ),
+              ],
             ),
           ),
         ),
-      );
-    }
-    return PopScope(
-      canPop: !_saving,
-      child: AlertDialog(
-        scrollable: true,
-        title: const Text('Subtask details'),
-        content: SizedBox(width: 380, child: content),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
+}
+
+class _SectionCard extends StatelessWidget {
+  final List<Widget> children;
+
+  const _SectionCard({required this.children});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      border: Border.all(color: _outline),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 }

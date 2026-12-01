@@ -505,17 +505,10 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
                         editMode: editing,
                         userId: access.userId,
                       );
-                      if (editing) {
-                        Navigator.of(context, rootNavigator: true).push(
-                          MaterialPageRoute<void>(builder: (_) => details),
-                        );
-                      } else {
-                        showDialog<void>(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) => details,
-                        );
-                      }
+                      Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).push(MaterialPageRoute<void>(builder: (_) => details));
                     },
               child: _box(
                 _row(
