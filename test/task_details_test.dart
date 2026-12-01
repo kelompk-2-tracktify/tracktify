@@ -265,10 +265,43 @@ void main() {
     },
   );
 
+  testWidgets('Admin management controls follow Edit and Done', (t) async {
+    final repo = TestProjects();
+    await open(t, repo);
+    final controls = [
+      find.text('Edit Project'),
+      find.text('Delete All'),
+      find.widgetWithText(FilledButton, 'Add'),
+      find.byTooltip('Delete subtask'),
+      find.byTooltip('Remove member'),
+      find.text('Join Requests'),
+      find.text('Approve'),
+      find.text('Decline'),
+    ];
+    void expectViewMode() {
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+      expect(find.text('OAuth'), findsOneWidget);
+      for (final control in controls) {
+        expect(control, findsNothing);
+      }
+    }
+
+    expectViewMode();
+    expect(repo.requestReads, 0);
+    await press(t, find.text('Edit'));
+    await t.drag(find.byType(ListView), const Offset(0, -1000));
+    await t.pumpAndSettle();
+    expect(find.text('Approve').last.hitTestable(), findsOneWidget);
+    await press(t, find.text('Done'));
+    expectViewMode();
+  });
+
   testWidgets(
     'Admin has no Leave Project button at the bottom of task details',
     (t) async {
       await open(t, TestProjects());
+      await press(t, find.text('Edit'));
       await t.drag(find.byType(ListView), const Offset(0, -1200));
       await t.pumpAndSettle();
       expect(find.text('Approve').last.hitTestable(), findsOneWidget);
@@ -281,6 +314,7 @@ void main() {
     (t) async {
       final repo = TestProjects()..approval = Completer<void>();
       await open(t, repo);
+      await press(t, find.text('Edit'));
       await t.drag(find.byType(ListView), const Offset(0, -550));
       await t.pumpAndSettle();
       final approve = find.text('Approve').first;
@@ -315,6 +349,7 @@ void main() {
         () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
       await open(t, repo);
+      await press(t, find.text('Edit'));
       expect(find.text('Integrasi Google'), findsOneWidget);
       await press(t, find.text('Copy Code'));
       expect(copied, 'ABC123');
@@ -333,6 +368,7 @@ void main() {
     (t) async {
       final repo = TestProjects();
       await open(t, repo);
+      await press(t, find.text('Edit'));
       final container = ProviderScope.containerOf(
         t.element(find.byType(TaskDetailsScreen)),
       );
@@ -388,6 +424,7 @@ void main() {
   testWidgets('Admin removes a member and decides pending requests', (t) async {
     final repo = TestProjects();
     await open(t, repo);
+    await press(t, find.text('Edit'));
     expect(find.byTooltip('Remove member'), findsOneWidget);
     await press(t, find.byTooltip('Remove member'));
     await press(t, find.text('Remove'));
@@ -406,6 +443,7 @@ void main() {
     final repo = TestProjects();
     await open(t, repo);
     await press(t, find.text('Edit'));
+    await press(t, find.text('Edit Project'));
     expect(find.byType(ManageTaskScreen), findsOneWidget);
     expect(find.text('Integrasi Google'), findsOneWidget);
     await t.enterText(find.byType(TextField).first, 'Renamed');
