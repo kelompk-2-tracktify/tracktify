@@ -20,6 +20,10 @@ Future<DateTime?> pickDeadline(BuildContext context, DateTime? previous) async {
     initialTime: previous == null
         ? const TimeOfDay(hour: 23, minute: 59)
         : TimeOfDay(hour: initial.hour, minute: initial.minute),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+      child: child!,
+    ),
   );
   if (time == null) return null;
   if (previous != null &&
