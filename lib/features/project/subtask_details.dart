@@ -174,6 +174,13 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
 
   void _refresh() {
     ref.invalidate(taskDetailsProvider(project));
+    ref.invalidate(
+      memberSubtaskProvider((
+      projectId: project,
+      taskId: taskId,
+      userId: widget.userId,
+      )),
+    );
     ref.invalidate(projectsProvider);
   }
 
@@ -619,7 +626,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Members Management',
+                    'Task Assignee',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
                   ),
                 ),
@@ -645,6 +652,38 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
               )
             else
               for (final a in assignees) _memberBox(a),
+            if (!widget.isAdmin) ...[
+              const SizedBox(height: 8),
+              Builder(
+                builder: (context) {
+                  final mine = assignees
+                      .where((a) => a.userId == widget.userId)
+                      .firstOrNull;
+                  if (mine == null) {
+                    return PrimaryButton(
+                      label: 'Saya ingin mengerjakan',
+                      loading: _saving,
+                      onPressed: () => _submitMember(
+                        'join subtask',
+                            () => repo.joinSubtask(project, taskId),
+                      ),
+                    );
+                  }
+                  if (!mine.isRequired) {
+                    return OutlinedButton(
+                      onPressed: _saving
+                          ? null
+                          : () => _submitMember(
+                        'leave subtask',
+                            () => repo.leaveSubtask(project, taskId),
+                      ),
+                      child: const Text('Batal mengerjakan'),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+            ],
           ],
         ],
       ],
