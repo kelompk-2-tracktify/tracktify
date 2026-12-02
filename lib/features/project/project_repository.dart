@@ -342,14 +342,30 @@ class ProjectRepository {
     String title, {
     String? description,
     DateTime? dueDate,
+    List<String> assigneeIds = const [],
   }) async {
     if (title.trim().isEmpty) throw ArgumentError('Enter a subtask title.');
-    await _client.from('tasks').insert({
-      'project_id': projectId,
-      'title': title.trim(),
-      'description': description?.trim(),
-      'due_date': serializeDeadline(dueDate),
-    });
+    final row = await _client
+        .from('tasks')
+        .insert({
+          'project_id': projectId,
+          'title': title.trim(),
+          'description': description?.trim(),
+          'due_date': serializeDeadline(dueDate),
+        })
+        .select('id')
+        .single();
+    final taskId = row['id'] as String;
+    try {
+      for (final userId in assigneeIds.toSet()) {
+        await assignMemberToSubtask(projectId, taskId, userId);
+      }
+    } catch (_) {
+      try {
+        await deleteSubtask(projectId, taskId);
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   Future<void> deleteSubtask(String projectId, String id) async {

@@ -15,6 +15,7 @@ import 'package:tracktify/core/widgets/progress_ring.dart';
 import 'package:tracktify/features/auth/auth_repository.dart';
 import 'package:tracktify/features/project/manage_task_screen.dart';
 import 'package:tracktify/features/project/project_repository.dart';
+import 'package:tracktify/features/project/subtask_form_page.dart';
 import 'package:tracktify/features/project/task_details_providers.dart';
 import 'package:tracktify/features/project/task_details_screen.dart';
 import 'package:tracktify/features/task_list/task_list_providers.dart';
@@ -60,6 +61,7 @@ class TestProjects extends Fake implements ProjectRepository {
   int approvalCalls = 0;
   String activeUserId = admin.userId;
   final leaveRequests = <String>[];
+  final assignedOnCreate = <String>[];
   Completer<void>? leaving;
 
   Project get project => Project(
@@ -101,7 +103,9 @@ class TestProjects extends Fake implements ProjectRepository {
     String title, {
     String? description,
     DateTime? dueDate,
+    List<String> assigneeIds = const [],
   }) async {
+    assignedOnCreate.addAll(assigneeIds);
     tasks.add(
       Task(
         id: 'new',
@@ -395,30 +399,27 @@ void main() {
         1,
       );
       await press(t, find.widgetWithText(FilledButton, 'Add'));
-      expect(find.text('Task Description'), findsOneWidget);
+      expect(find.byType(SubtaskFormPage), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Subtask Description'), findsOneWidget);
       expect(find.text('Due Date'), findsOneWidget);
+      expect(find.text('Task Assignee'), findsOneWidget);
       await t.enterText(find.byKey(const Key('subtask-title')), '   ');
-      await press(
-        t,
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Add'),
-        ),
-      );
+      await press(t, find.widgetWithText(FilledButton, 'Add Subtask'));
       expect(find.text('Enter a subtask title.'), findsOneWidget);
       await t.enterText(find.byKey(const Key('subtask-title')), '  New task  ');
       await t.enterText(find.byKey(const Key('subtask-description')), 'Notes');
+      await t.enterText(
+        find.byKey(const Key('subtask-assignee-search')),
+        'siti',
+      );
+      await press(t, find.text('Siti'));
       await press(t, find.text('Select a due date and time'));
       await press(t, find.text('OK'));
       await press(t, find.text('OK'));
-      await press(
-        t,
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('Add'),
-        ),
-      );
+      await press(t, find.widgetWithText(FilledButton, 'Add Subtask'));
       expect(find.text('New task'), findsOneWidget);
+      expect(repo.assignedOnCreate, ['m']);
       expect(repo.tasks.last.description, 'Notes');
       expect(repo.tasks.last.dueDate, isNotNull);
       expect(find.text('To Do'), findsOneWidget);

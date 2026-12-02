@@ -2,6 +2,12 @@ class SubtaskDraft {
   final String title;
   final String? description;
   final DateTime? dueDate;
+  final List<String> assigneeIds;
 
-  const SubtaskDraft({required this.title, this.description, this.dueDate});
+  const SubtaskDraft({
+    required this.title,
+    this.description,
+    this.dueDate,
+    this.assigneeIds = const [],
+  });
 }

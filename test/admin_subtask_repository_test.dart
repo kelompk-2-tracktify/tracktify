@@ -120,18 +120,39 @@ void main() {
     expect(requests, hasLength(2));
   });
 
-  test('Subtask deadline conflicts use the previous instant including time', () async {
-    final original = Task(id: 't', projectId: 'p', title: 'Review',
-        dueDate: DateTime.parse('2030-06-01T15:30:00.000123+08:00'));
-    respond = (_) => [];
-    await repo.updateSubtaskDetails(original, title: 'Review', description: null,
-        dueDate: DateTime.parse('2030-06-01T07:30:00.000123Z').toLocal());
-    expect(requests, isEmpty);
-    await expectLater(repo.updateSubtaskDetails(original, title: 'Review', description: null,
-        dueDate: DateTime.utc(2030, 6, 1, 8, 15)), throwsA(isA<SubtaskEditConflict>()));
-    expect(requests.single.uri.queryParameters['due_date'], 'eq.2030-06-01T07:30:00.000123Z');
-    expect(requests.single.body, {'due_date': '2030-06-01T08:15:00.000Z'});
-  });
+  test(
+    'Subtask deadline conflicts use the previous instant including time',
+    () async {
+      final original = Task(
+        id: 't',
+        projectId: 'p',
+        title: 'Review',
+        dueDate: DateTime.parse('2030-06-01T15:30:00.000123+08:00'),
+      );
+      respond = (_) => [];
+      await repo.updateSubtaskDetails(
+        original,
+        title: 'Review',
+        description: null,
+        dueDate: DateTime.parse('2030-06-01T07:30:00.000123Z').toLocal(),
+      );
+      expect(requests, isEmpty);
+      await expectLater(
+        repo.updateSubtaskDetails(
+          original,
+          title: 'Review',
+          description: null,
+          dueDate: DateTime.utc(2030, 6, 1, 8, 15),
+        ),
+        throwsA(isA<SubtaskEditConflict>()),
+      );
+      expect(
+        requests.single.uri.queryParameters['due_date'],
+        'eq.2030-06-01T07:30:00.000123Z',
+      );
+      expect(requests.single.body, {'due_date': '2030-06-01T08:15:00.000Z'});
+    },
+  );
 
   test('A stale title or status cannot overwrite the newer value', () async {
     final row = {'title': 'Concurrent title', 'status': 'completed'};
@@ -213,5 +234,27 @@ void main() {
       ('p', 'other', 'a'),
       ('other-project', 'another', 'a'),
     ]);
+  });
+
+  test('Adding a subtask saves selected assignees once', () async {
+    respond = (r) => r.uri.path == '/rest/v1/tasks' ? {'id': 'new'} : [];
+
+    await repo.addSubtask(
+      'p',
+      ' Review ',
+      description: 'Notes',
+      assigneeIds: const ['a', 'a', 'b'],
+    );
+
+    expect(requests, hasLength(3));
+    expect(requests.first.uri.path, '/rest/v1/tasks');
+    expect(requests.first.body, {
+      'project_id': 'p',
+      'title': 'Review',
+      'description': 'Notes',
+      'due_date': null,
+    });
+    expect(requests.skip(1).map((r) => r.body['task_id']), ['new', 'new']);
+    expect(requests.skip(1).map((r) => r.body['user_id']), ['a', 'b']);
   });
 }
