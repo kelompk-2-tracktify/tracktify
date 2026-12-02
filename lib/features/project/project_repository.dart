@@ -8,10 +8,11 @@ import 'package:tracktify/core/models/task.dart';
 import 'package:tracktify/features/project/subtask_draft.dart';
 import 'package:tracktify/features/project/task_assignee.dart';
 
+typedef ProfileMap = Map<String, dynamic>;
+
 class SubtaskEditConflict implements Exception {
   const SubtaskEditConflict();
 }
-
 
 class InviteFailure implements Exception {
   final String message;
@@ -31,7 +32,7 @@ class ProjectRepository {
     return user.id;
   }
 
-  Future<List<Map<String, dynamic>>> searchProfilesByEmail(String query) async {
+  Future<List<ProfileMap>> searchProfilesByEmail(String query) async {
     final term = query.trim();
     if (term.length < 3) return [];
     final literal = _escapeEmailTerm(term);
@@ -49,16 +50,16 @@ class ProjectRepository {
       term.replaceAllMapped(RegExp(r'[\\%_*]'), (match) => '\\${match[0]}');
 
   Future<List<Member>> searchProjectMembersByEmail(
-    String projectId,
-    String query,
-  ) async {
+      String projectId,
+      String query,
+      ) async {
     final term = query.trim();
     if (term.length < 3) return [];
     final rows = await _client
         .from('project_members')
         .select(
-          'project_id,user_id,role,profiles!inner(full_name,email,avatar_url)',
-        )
+      'project_id,user_id,role,profiles!inner(full_name,email,avatar_url)',
+    )
         .eq('project_id', projectId)
         .eq('role', 'member')
         .ilike('profiles.email', '%${_escapeEmailTerm(term)}%')
@@ -68,14 +69,14 @@ class ProjectRepository {
   }
 
   Future<List<TaskAssignee>> fetchTaskAssignees(
-    String projectId,
-    String taskId,
-  ) async {
+      String projectId,
+      String taskId,
+      ) async {
     final rows = await _client
         .from('task_assignees')
         .select(
-          'task_id,project_id,user_id,is_required,project_members(profiles(full_name,email,avatar_url))',
-        )
+      'task_id,project_id,user_id,is_required,project_members(profiles(full_name,email,avatar_url))',
+    )
         .eq('project_id', projectId)
         .eq('task_id', taskId)
         .order('user_id');
@@ -83,10 +84,10 @@ class ProjectRepository {
   }
 
   Future<void> assignMemberToSubtask(
-    String projectId,
-    String taskId,
-    String userId,
-  ) async {
+      String projectId,
+      String taskId,
+      String userId,
+      ) async {
     await _client.from('task_assignees').upsert({
       'project_id': projectId,
       'task_id': taskId,
@@ -96,10 +97,10 @@ class ProjectRepository {
   }
 
   Future<void> removeSubtaskAssignee(
-    String projectId,
-    String taskId,
-    String userId,
-  ) async {
+      String projectId,
+      String taskId,
+      String userId,
+      ) async {
     await _client
         .from('task_assignees')
         .delete()
@@ -133,11 +134,11 @@ class ProjectRepository {
   }
 
   Future<void> updateSubtaskDetails(
-    Task original, {
-    required String title,
-    required String? description,
-    required DateTime? dueDate,
-  }) async {
+      Task original, {
+        required String title,
+        required String? description,
+        required DateTime? dueDate,
+      }) async {
     final trimmedTitle = title.trim();
     if (trimmedTitle.isEmpty) throw ArgumentError('Enter a subtask title.');
     final previous = original.toInsertJson();
@@ -158,11 +159,11 @@ class ProjectRepository {
   }
 
   Future<void> _updateEditedColumns(
-    String projectId,
-    String taskId,
-    Map<String, String?> changes,
-    Map<String, dynamic> previous,
-  ) async {
+      String projectId,
+      String taskId,
+      Map<String, String?> changes,
+      Map<String, dynamic> previous,
+      ) async {
     var update = _client
         .from('tasks')
         .update(changes)
@@ -181,11 +182,11 @@ class ProjectRepository {
   }
 
   Future<void> updateSubtaskStatus(
-    String projectId,
-    String taskId,
-    String status, {
-    String? expectedStatus,
-  }) async {
+      String projectId,
+      String taskId,
+      String status, {
+        String? expectedStatus,
+      }) async {
     const allowed = {
       TaskStatus.todo,
       TaskStatus.inProgress,
@@ -258,11 +259,10 @@ class ProjectRepository {
               'title': task.title.trim(),
               'description': task.description,
               'due_date': serializeDeadline(task.dueDate),
+              'pending_assignee_ids': task.assigneeIds.toSet().toList(),
             },
         ]);
       } catch (_) {
-        // The project was just created by this request. Remove it if its
-        // initial subtasks could not be saved.
         try {
           await deleteProject(projectId);
         } catch (_) {}
@@ -276,9 +276,9 @@ class ProjectRepository {
     final rows = await _client
         .from('projects')
         .select(
-          '*, tasks(*), my_membership:project_members!inner(user_id), '
+      '*, tasks(*), my_membership:project_members!inner(user_id), '
           'project_members(project_id, user_id, role, profiles(full_name, avatar_url))',
-        )
+    )
         .eq('my_membership.user_id', _currentUserId)
         .order('role', ascending: true, referencedTable: 'project_members')
         .order('user_id', referencedTable: 'project_members')
@@ -290,9 +290,9 @@ class ProjectRepository {
     final row = await _client
         .from('projects')
         .select(
-          '*, tasks(*), my_membership:project_members!inner(user_id), '
+      '*, tasks(*), my_membership:project_members!inner(user_id), '
           'project_members(project_id,user_id,role,profiles(full_name,email,avatar_url))',
-        )
+    )
         .eq('id', id)
         .eq('my_membership.user_id', _currentUserId)
         .order('created_at', referencedTable: 'tasks', ascending: true)
@@ -314,20 +314,20 @@ class ProjectRepository {
   }
 
   Future<void> updateProject(
-    String id, {
-    required String name,
-    required String description,
-    required DateTime? dueDate,
-    required String status,
-  }) async {
+      String id, {
+        required String name,
+        required String description,
+        required DateTime? dueDate,
+        required String status,
+      }) async {
     await _client
         .from('projects')
         .update({
-          'name': name.trim(),
-          'description': description.trim(),
-          'due_date': serializeDeadline(dueDate),
-          'status': status,
-        })
+      'name': name.trim(),
+      'description': description.trim(),
+      'due_date': serializeDeadline(dueDate),
+      'status': status,
+    })
         .eq('id', id)
         .select('id')
         .single();
@@ -338,21 +338,21 @@ class ProjectRepository {
   }
 
   Future<void> addSubtask(
-    String projectId,
-    String title, {
-    String? description,
-    DateTime? dueDate,
-    List<String> assigneeIds = const [],
-  }) async {
+      String projectId,
+      String title, {
+        String? description,
+        DateTime? dueDate,
+        List<String> assigneeIds = const [],
+      }) async {
     if (title.trim().isEmpty) throw ArgumentError('Enter a subtask title.');
     final row = await _client
         .from('tasks')
         .insert({
-          'project_id': projectId,
-          'title': title.trim(),
-          'description': description?.trim(),
-          'due_date': serializeDeadline(dueDate),
-        })
+      'project_id': projectId,
+      'title': title.trim(),
+      'description': description?.trim(),
+      'due_date': serializeDeadline(dueDate),
+    })
         .select('id')
         .single();
     final taskId = row['id'] as String;
@@ -436,5 +436,5 @@ class ProjectRepository {
 }
 
 final projectRepositoryProvider = Provider(
-  (ref) => ProjectRepository(Supabase.instance.client),
+      (ref) => ProjectRepository(Supabase.instance.client),
 );
