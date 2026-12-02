@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/theme.dart';
-import '../../core/deadline.dart';
-import '../../core/widgets/deadline_picker.dart';
-
-import '../../core/widgets/primary_button.dart';
-import '../../core/models/member.dart';
-import '../../core/models/task.dart';
-import '../task_list/task_list_providers.dart';
-import 'project_repository.dart';
-import 'task_assignee.dart';
-import 'task_details_providers.dart';
+import 'package:tracktify/app/theme.dart';
+import 'package:tracktify/core/deadline.dart';
+import 'package:tracktify/core/models/member.dart';
+import 'package:tracktify/core/models/task.dart';
+import 'package:tracktify/core/widgets/deadline_picker.dart';
+import 'package:tracktify/core/widgets/primary_button.dart';
+import 'package:tracktify/features/project/project_repository.dart';
+import 'package:tracktify/features/project/task_assignee.dart';
+import 'package:tracktify/features/project/task_details_providers.dart';
+import 'package:tracktify/features/task_list/task_list_providers.dart';
 
 const subtaskStatusLabels = {
   TaskStatus.todo: 'To Do',
@@ -22,6 +21,8 @@ const subtaskStatusLabels = {
 
 const _outline = Color(0xFFCBD9EA);
 const _secondary = Color(0xFF475A74);
+const _pale = Color(0xFFF1F5F9);
+const _blue = Color(0xFFDBEAFE);
 const _bodyStyle = TextStyle(fontSize: 14, color: AppColors.text);
 const _labelStyle = TextStyle(
   fontSize: 12,
@@ -66,7 +67,6 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   final _promoted = <String>{};
   AsyncValue<List<Member>>? _search;
   int _searchVersion = 0;
-  String _assigneeQuery = '';
   String? _error;
   String? _titleError;
   bool _ready = false;
@@ -77,12 +77,12 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   bool get _canEdit => widget.isAdmin && widget.editMode;
   bool get _hasDraft =>
       _title.text != _task.title ||
-      _description.text != (_task.description ?? '') ||
-      _deadline != _task.dueDate ||
-      _status != _task.status ||
-      _promoted.isNotEmpty ||
-      _draft.length != _original.length ||
-      _draft.keys.any((id) => !_original.containsKey(id));
+          _description.text != (_task.description ?? '') ||
+          _deadline != _task.dueDate ||
+          _status != _task.status ||
+          _promoted.isNotEmpty ||
+          _draft.length != _original.length ||
+          _draft.keys.any((id) => !_original.containsKey(id));
 
   Future<void> _confirmDiscard() async {
     final discard = await showDialog<bool>(
@@ -201,9 +201,9 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   }
 
   Future<void> _submitMember(
-    String actionLabel,
-    Future<void> Function() action,
-  ) async {
+      String actionLabel,
+      Future<void> Function() action,
+      ) async {
     if (_saving) return;
     setState(() {
       _saving = true;
@@ -213,10 +213,11 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
     try {
       await action();
     } on SubtaskEditConflict {
-      failure = 'Status sudah berubah atau akses telah dicabut. Data terbaru dimuat ulang.';
+      failure =
+      'Status sudah berubah atau akses telah dicabut. Data terbaru dimuat ulang.';
     } catch (error) {
       failure =
-          'Could not $actionLabel. Review the latest data before retrying.\n$error';
+      'Could not $actionLabel. Review the latest data before retrying.\n$error';
     } finally {
       if (mounted) {
         _refresh();
@@ -262,7 +263,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
         await repo.removeSubtaskAssignee(project, taskId, id);
       }
       for (final id in _draft.keys.where(
-        (id) => !_original.containsKey(id) || _promoted.contains(id),
+            (id) => !_original.containsKey(id) || _promoted.contains(id),
       )) {
         step = 'assign a member';
         await repo.assignMemberToSubtask(project, taskId, id);
@@ -280,7 +281,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
       await _load(
         reloadTask: true,
         failure:
-            'Could not $step. Review the latest data before retrying.\n$error',
+        'Could not $step. Review the latest data before retrying.\n$error',
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -302,6 +303,64 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
       child: Text(value, style: _bodyStyle),
     ),
   );
+
+  Widget _badge(String text, {Color bg = _pale, Color fg = _secondary}) =>
+      Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 12,
+            color: fg,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+
+  Widget _memberBox(TaskAssignee a) {
+    final required = a.isRequired || _promoted.contains(a.userId);
+    final name = a.fullName?.trim().isNotEmpty == true
+        ? a.fullName!
+        : 'Unnamed user';
+    final subtitle = a.email ?? 'Email unavailable';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.fieldBorder),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: _secondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          _badge(
+            required ? 'Wajib' : 'Sukarela',
+            bg: required ? _blue : _pale,
+            fg: AppColors.navy,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _detailsCard(MemberSubtask? member) {
     final task = member?.task ?? _task;
@@ -366,8 +425,8 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
                   child: Text(
                     deadline == null
                         ? (_canEdit
-                              ? 'Select a due date and time'
-                              : 'No deadline')
+                        ? 'Select a due date and time'
+                        : 'No deadline')
                         : _formatDeadline(deadline),
                     style: _bodyStyle,
                   ),
@@ -401,7 +460,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
           } else {
             _submitMember(
               'update status',
-              () => repo.updateSubtaskStatus(
+                  () => repo.updateSubtaskStatus(
                 project,
                 taskId,
                 value,
@@ -421,7 +480,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
     }
     setState(() => _search = const AsyncLoading());
     final result = await AsyncValue.guard(
-      () => repo.searchProjectMembersByEmail(project, term),
+          () => repo.searchProjectMembersByEmail(project, term),
     );
     if (mounted && version == _searchVersion) setState(() => _search = result);
   }
@@ -442,7 +501,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
           error: (error, _) => Text('Could not search members: $error'),
           data: (members) {
             final matches = members.where(
-              (m) => m.role == 'member' && !_draft.containsKey(m.userId),
+                  (m) => m.role == 'member' && !_draft.containsKey(m.userId),
             );
             if (matches.isEmpty) {
               return const Text('No matching members to add.');
@@ -480,8 +539,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   );
 
   Widget _content([MemberSubtask? member]) {
-    final assignees = member?.assignees ?? _draft.values;
-    final mine = assignees.where((a) => a.userId == widget.userId).firstOrNull;
+    final assignees = (member?.assignees ?? _draft.values).toList();
     final status = member?.task.status ?? _status;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -510,34 +568,21 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
         if (_ready || member != null) ...[
           _detailsCard(member),
           const SizedBox(height: 22),
-          if (_canEdit || (!widget.isAdmin && mine != null))
+          if (_canEdit || !widget.isAdmin)
             _statusControl(status)
           else
             Text('Status: ${subtaskStatusLabels[status]}'),
           const SizedBox(height: 22),
-          _SectionCard(
-            children: [
-              const Text(
-                'Assignees',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              if (!_canEdit)
-                TextField(
-                  style: _bodyStyle,
-                  decoration: _fieldDecoration.copyWith(
-                    hintText: 'Search assignees...',
-                    prefixIcon: const Icon(Icons.search),
-                  ),
-                  onChanged: (value) => setState(
-                    () => _assigneeQuery = value.trim().toLowerCase(),
-                  ),
+          if (_canEdit)
+            _SectionCard(
+              children: [
+                const Text(
+                  'Member Assignee',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
-              if (assignees.isEmpty) const Text('No assignees yet.'),
-              for (final a in assignees)
-                if (_canEdit ||
-                    (a.fullName ?? '').toLowerCase().contains(_assigneeQuery) ||
-                    (a.email ?? '').toLowerCase().contains(_assigneeQuery))
+                const SizedBox(height: 10),
+                if (assignees.isEmpty) const Text('No assignees yet.'),
+                for (final a in assignees)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -549,20 +594,16 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
                               ? 'Wajib'
                               : 'Sukarela',
                         ),
-                        trailing: _canEdit
-                            ? IconButton(
-                                tooltip: 'Remove assignee',
-                                icon: const Icon(Icons.person_remove_outlined),
-                                onPressed: () => setState(() {
-                                  _draft.remove(a.userId);
-                                  _promoted.remove(a.userId);
-                                }),
-                              )
-                            : null,
+                        trailing: IconButton(
+                          tooltip: 'Remove assignee',
+                          icon: const Icon(Icons.person_remove_outlined),
+                          onPressed: () => setState(() {
+                            _draft.remove(a.userId);
+                            _promoted.remove(a.userId);
+                          }),
+                        ),
                       ),
-                      if (_canEdit &&
-                          !a.isRequired &&
-                          !_promoted.contains(a.userId))
+                      if (!a.isRequired && !_promoted.contains(a.userId))
                         TextButton(
                           onPressed: () =>
                               setState(() => _promoted.add(a.userId)),
@@ -570,28 +611,41 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
                         ),
                     ],
                   ),
-              if (_canEdit)
-                _memberSearch()
-              else if (!widget.isAdmin && mine == null)
-                FilledButton(
-                  onPressed: () => _submitMember(
-                    'join subtask',
-                    () => repo.joinSubtask(project, taskId),
+                _memberSearch(),
+              ],
+            )
+          else ...[
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Members Management',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
                   ),
-                  child: const Text('Saya akan mengerjakan'),
-                )
-              else if (!widget.isAdmin && mine != null && !mine.isRequired)
-                OutlinedButton(
-                  onPressed: () => _submitMember(
-                    'leave subtask',
-                    () => repo.leaveSubtask(project, taskId),
-                  ),
-                  child: const Text('Berhenti mengerjakan'),
-                )
-              else if (!widget.isAdmin)
-                const Text('Ditugaskan oleh Admin'),
-            ],
-          ),
+                ),
+                Text(
+                  '${assignees.length} ${assignees.length == 1 ? 'member' : 'members'}',
+                  style: const TextStyle(color: _secondary, fontSize: 12),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (assignees.isEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.fieldBorder),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Text('No assignees yet.'),
+              )
+            else
+              for (final a in assignees) _memberBox(a),
+          ],
         ],
       ],
     );
@@ -600,9 +654,9 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
   Widget _memberContent() {
     final details = ref.watch(
       memberSubtaskProvider((
-        projectId: project,
-        taskId: taskId,
-        userId: widget.userId,
+      projectId: project,
+      taskId: taskId,
+      userId: widget.userId,
       )),
     );
     return details.when(

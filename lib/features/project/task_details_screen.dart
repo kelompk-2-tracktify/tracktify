@@ -4,15 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../core/deadline.dart';
-
-import '../../app/theme.dart';
-import '../../core/models/project.dart';
-import '../task_list/task_list_providers.dart';
-import 'project_repository.dart';
-import 'subtask_form_page.dart';
-import 'subtask_details.dart';
-import 'task_details_providers.dart';
+import 'package:tracktify/app/theme.dart';
+import 'package:tracktify/core/deadline.dart';
+import 'package:tracktify/core/models/project.dart';
+import 'package:tracktify/features/project/project_repository.dart';
+import 'package:tracktify/features/project/subtask_details.dart';
+import 'package:tracktify/features/project/subtask_form_page.dart';
+import 'package:tracktify/features/project/task_details_providers.dart';
+import 'package:tracktify/features/task_list/task_list_providers.dart';
 
 const _muted = Color(0xff475a74);
 const _pale = Color(0xfff1f5f9);
