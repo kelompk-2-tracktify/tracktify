@@ -4,17 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/deadline.dart';
-import '../../core/widgets/deadline_picker.dart';
+import 'package:tracktify/app/theme.dart';
+import 'package:tracktify/core/deadline.dart';
+import 'package:tracktify/core/models/member.dart';
+import 'package:tracktify/core/models/project.dart';
+import 'package:tracktify/core/widgets/deadline_picker.dart';
+import 'package:tracktify/core/widgets/primary_button.dart';
+import 'package:tracktify/features/project/project_repository.dart';
+import 'package:tracktify/features/project/subtask_draft.dart';
+import 'package:tracktify/features/project/subtask_form_page.dart';
+import 'package:tracktify/features/project/task_details_providers.dart';
+import 'package:tracktify/features/task_list/task_list_providers.dart';
 
-import '../../app/theme.dart';
-import '../../core/models/project.dart';
-import '../../core/widgets/primary_button.dart';
-import '../task_list/task_list_providers.dart';
-import 'project_repository.dart';
-import 'subtask_draft.dart';
-import 'subtask_form_page.dart';
-import 'task_details_providers.dart';
+typedef ProfileRow = Map<String, dynamic>;
 
 const _outline = Color(0xFFCBD9EA);
 const _secondary = Color(0xFF475A74);
@@ -43,14 +45,14 @@ class EditProjectLoader extends ConsumerWidget {
     return details.when(
       data: (access) => access != null && access.isAdmin
           ? ManageTaskScreen(
-              key: ValueKey((id, access.userId)),
-              project: access.project,
-            )
+        key: ValueKey((id, access.userId)),
+        project: access.project,
+      )
           : const Scaffold(
-              body: Center(child: Text('Project unavailable for editing.')),
-            ),
+        body: Center(child: Text('Project unavailable for editing.')),
+      ),
       loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (_, _) => Scaffold(
         body: Center(
           child: TextButton(
@@ -75,8 +77,12 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
   final _emailSearch = TextEditingController();
   final _selectedNames = <String, String>{};
   final _selectedEmails = <String, String>{};
+  final _selectedAvatars = <String, String?>{};
   Timer? _debounce;
-  Future<List<Map<String, dynamic>>>? _results;
+  List<ProfileRow>? _results;
+  bool _searching = false;
+  bool _searchFailed = false;
+  int _searchTicket = 0;
 
   final _title = TextEditingController();
   final _description = TextEditingController();
@@ -104,15 +110,38 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
 
   void _search(String value) {
     _debounce?.cancel();
-    setState(() => _results = null);
+    final ticket = ++_searchTicket;
     final query = value.trim();
-    if (query.length < 3) return;
-    _debounce = Timer(const Duration(milliseconds: 350), () {
+    if (query.length < 3) {
       setState(() {
-        _results = ref
+        _results = null;
+        _searching = false;
+        _searchFailed = false;
+      });
+      return;
+    }
+    setState(() {
+      _results = null;
+      _searching = true;
+      _searchFailed = false;
+    });
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final profiles = await ref
             .read(projectRepositoryProvider)
             .searchProfilesByEmail(query);
-      });
+        if (!mounted || ticket != _searchTicket) return;
+        setState(() {
+          _results = profiles;
+          _searching = false;
+        });
+      } catch (_) {
+        if (!mounted || ticket != _searchTicket) return;
+        setState(() {
+          _searching = false;
+          _searchFailed = true;
+        });
+      }
     });
   }
 
@@ -169,12 +198,12 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
         await ref
             .read(projectRepositoryProvider)
             .updateProject(
-              id,
-              name: name,
-              description: description,
-              dueDate: _dueDate,
-              status: _status,
-            );
+          id,
+          name: name,
+          description: description,
+          dueDate: _dueDate,
+          status: _status,
+        );
         container.invalidate(projectsProvider);
         container.invalidate(taskDetailsProvider(id));
         if (mounted) {
@@ -190,12 +219,12 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
       newProjectId = await ref
           .read(projectRepositoryProvider)
           .createProject(
-            name: name,
-            description: description,
-            dueDate: _dueDate,
-            memberIds: const [],
-            subtaskDetails: List.of(_subtasks),
-          );
+        name: name,
+        description: description,
+        dueDate: _dueDate,
+        memberIds: const [],
+        subtaskDetails: List.of(_subtasks),
+      );
     } catch (_) {
       if (mounted) {
         setState(() => _saving = false);
@@ -204,7 +233,6 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
       return;
     }
 
-    // Project sudah jadi, jadi gagal kirim undangan tidak membatalkannya
     var failedInvites = 0;
     for (final email in inviteEmails) {
       try {
@@ -223,9 +251,12 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     setState(() {
       _saving = false;
       _results = null;
+      _searching = false;
+      _searchFailed = false;
       _selectedMemberIds.clear();
       _selectedNames.clear();
       _selectedEmails.clear();
+      _selectedAvatars.clear();
       _subtasks.clear();
       _dueDate = null;
     });
@@ -237,7 +268,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     context.go('/home');
   }
 
-  Widget _profileTile(Map<String, dynamic> profile) {
+  Widget _profileTile(ProfileRow profile) {
     final id = profile['id'] as String;
     final name = (profile['full_name'] as String?)?.trim() ?? '';
     final label = name.isEmpty ? 'Unnamed member' : name;
@@ -248,8 +279,8 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     final url = Uri.tryParse((profile['avatar_url'] as String?)?.trim() ?? '');
     final hasPhoto =
         url != null &&
-        url.host.isNotEmpty &&
-        (url.scheme == 'https' || url.scheme == 'http');
+            url.host.isNotEmpty &&
+            (url.scheme == 'https' || url.scheme == 'http');
     final selected = _selectedMemberIds.contains(id);
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -265,16 +296,49 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
       onTap: selected
           ? null
           : () => setState(() {
-              _selectedMemberIds.add(id);
-              _selectedNames[id] = label;
-              _selectedEmails[id] = profile['email'] as String;
-            }),
+        _selectedMemberIds.add(id);
+        _selectedNames[id] = label;
+        _selectedEmails[id] = profile['email'] as String;
+        _selectedAvatars[id] = profile['avatar_url'] as String?;
+      }),
     );
   }
 
+  List<Member> get _draftMembers => [
+    for (final id in _selectedMemberIds)
+      Member(
+        projectId: '',
+        userId: id,
+        role: 'member',
+        fullName: _selectedNames[id],
+        email: _selectedEmails[id],
+        avatarUrl: _selectedAvatars[id],
+      ),
+  ];
+
   Future<void> _addSubtask() async {
-    final draft = await showSubtaskFormPage(context);
+    final draft = await showSubtaskFormPage(context, members: _draftMembers);
     if (draft != null && mounted) setState(() => _subtasks.add(draft));
+  }
+
+  void _removeSelectedMember(String id) {
+    setState(() {
+      _selectedMemberIds.remove(id);
+      _selectedNames.remove(id);
+      _selectedEmails.remove(id);
+      _selectedAvatars.remove(id);
+      for (var i = 0; i < _subtasks.length; i++) {
+        final s = _subtasks[i];
+        if (s.assigneeIds.contains(id)) {
+          _subtasks[i] = SubtaskDraft(
+            title: s.title,
+            description: s.description,
+            dueDate: s.dueDate,
+            assigneeIds: s.assigneeIds.where((a) => a != id).toList(),
+          );
+        }
+      }
+    });
   }
 
   void _showMessage(String message) {
@@ -402,39 +466,27 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                   ),
                   const SizedBox(height: 8),
                   if (_emailSearch.text.trim().length >= 3)
-                    FutureBuilder<List<Map<String, dynamic>>>(
-                      future: _results,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-                        if (snapshot.hasError) {
-                          return Column(
-                            children: [
-                              const Text('Could not search for team members.'),
-                              TextButton(
-                                onPressed: () => _search(_emailSearch.text),
-                                child: const Text('Try again'),
-                              ),
-                            ],
-                          );
-                        }
-                        final profiles = snapshot.requireData;
-                        if (profiles.isEmpty) {
-                          return const Text(
-                            'No matching email addresses found.',
-                          );
-                        }
-                        return Material(
-                          type: MaterialType.transparency,
-                          child: Column(
-                            children: profiles.map(_profileTile).toList(),
+                    if (_searching)
+                      const Center(child: CircularProgressIndicator())
+                    else if (_searchFailed)
+                      Column(
+                        children: [
+                          const Text('Could not search for team members.'),
+                          TextButton(
+                            onPressed: () => _search(_emailSearch.text),
+                            child: const Text('Try again'),
                           ),
-                        );
-                      },
-                    ),
+                        ],
+                      )
+                    else if (_results != null && _results!.isEmpty)
+                        const Text('No matching email addresses found.')
+                      else if (_results != null)
+                          Material(
+                            type: MaterialType.transparency,
+                            child: Column(
+                              children: _results!.map(_profileTile).toList(),
+                            ),
+                          ),
                   const Divider(),
                   if (_selectedMemberIds.isEmpty)
                     const Text('No team members selected.', style: _bodyStyle)
@@ -447,11 +499,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                           InputChip(
                             key: ValueKey(id),
                             label: Text(_selectedNames[id]!),
-                            onDeleted: () => setState(() {
-                              _selectedMemberIds.remove(id);
-                              _selectedNames.remove(id);
-                              _selectedEmails.remove(id);
-                            }),
+                            onDeleted: () => _removeSelectedMember(id),
                           ),
                       ],
                     ),

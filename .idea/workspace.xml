@@ -23,13 +23,11 @@
   <component name="ChangeListManager">
     <list default="true" id="aacf14b9-aa38-4f09-97fd-b3779e269586" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/core/widgets/google_button.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/core/widgets/google_button.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/features/auth/auth_repository.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/auth_repository.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/features/auth/forgot_password_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/forgot_password_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/features/auth/login_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/login_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/features/auth/otp_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/otp_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/features/auth/set_password_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/set_password_screen.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/features/auth/validators.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/auth/validators.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/project/manage_task_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/project/manage_task_screen.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/project/project_repository.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/project/project_repository.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/project/subtask_details.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/project/subtask_details.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/project/subtask_draft.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/project/subtask_draft.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/features/project/task_details_screen.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/features/project/task_details_screen.dart" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -39,7 +37,7 @@
   <component name="ClangdSettings">
     <option name="formatViaClangd" value="false" />
   </component>
-  <component name="ExecutionTargetManager" SELECTED_TARGET="device_and_snapshot_combo_box_target[LocalEmulator::path=C:\Users\LENOVO LOQ\.android\avd\Medium_Phone.avd]" />
+  <component name="ExecutionTargetManager" SELECTED_TARGET="device_and_snapshot_combo_box_target[PhysicalDevice::serial=758c59e4]" />
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
       <list>
@@ -50,6 +48,7 @@
   <component name="Git.Settings">
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
+        <entry key="$PROJECT_DIR$" value="feature/manage-task" />
         <entry key="$PROJECT_DIR$" value="feature/foundation" />
       </map>
     </option>
@@ -89,8 +88,9 @@
     "RunOnceActivity.readMode.enableVisualFormatting": "true",
     "cf.first.check.clang-format": "false",
     "cidr.known.project.marker": "true",
+    "com.google.services.firebase.aqiPopupShown": "true",
     "dart.analysis.tool.window.visible": "false",
-    "git-widget-placeholder": "feature/OTP",
+    "git-widget-placeholder": "feature/notifications",
     "io.flutter.project.isFirstOpen": "true",
     "kotlin-language-version-configured": "true",
     "last_opened_file_path": "D:/Tracktify/docs",
@@ -187,5 +187,16 @@
       <updated>1795500015792</updated>
     </task>
     <servers />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
   </component>
 </project>

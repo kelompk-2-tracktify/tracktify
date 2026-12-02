@@ -10,4 +10,11 @@ class SubtaskDraft {
     this.dueDate,
     this.assigneeIds = const [],
   });
+
+  Map<String, dynamic> toJson(String? formattedDueDate) => {
+    'title': title,
+    'description': description,
+    'due_date': formattedDueDate,
+    'assignee_ids': assigneeIds,
+  };
 }
