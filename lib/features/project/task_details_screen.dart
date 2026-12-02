@@ -10,7 +10,7 @@ import '../../app/theme.dart';
 import '../../core/models/project.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
-import 'subtask_form_dialog.dart';
+import 'subtask_form_page.dart';
 import 'subtask_details.dart';
 import 'task_details_providers.dart';
 
@@ -126,7 +126,9 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
   }
 
   Future<void> _add() async {
-    final result = await showSubtaskFormDialog(context);
+    final members =
+        ref.read(taskDetailsProvider(id)).value?.project.members ?? const [];
+    final result = await showSubtaskFormPage(context, members: members);
     if (result != null && mounted) {
       await _mutate(
         () => repo.addSubtask(
@@ -134,6 +136,7 @@ class _TaskDetailsScreenState extends ConsumerState<TaskDetailsScreen> {
           result.title,
           description: result.description,
           dueDate: result.dueDate,
+          assigneeIds: result.assigneeIds,
         ),
         'Subtask added.',
       );

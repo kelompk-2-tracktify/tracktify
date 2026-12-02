@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../app/theme.dart';
 import 'notification_providers.dart';
 import 'notification_navigation.dart';
 import 'push_messaging_service.dart';
@@ -17,42 +18,58 @@ class NotificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final inbox = ref.watch(notificationsProvider);
+    final service = ref.watch(pushServiceProvider);
     final dateFormat = DateFormat.yMMMd().add_jm();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Notifications')),
+      bottomNavigationBar: service == null
+          ? null
+          : ListenableBuilder(
+              listenable: service,
+              builder: (context, _) => SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  child: service.granted == true && !service.syncFailed
+                      ? const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline,
+                              color: AppColors.navy,
+                            ),
+                            SizedBox(width: 8),
+                            Text('Notifikasi aktif'),
+                          ],
+                        )
+                      : FilledButton.icon(
+                          onPressed:
+                              service.requesting || service.openingSettings
+                              ? null
+                              : service.granted == true
+                              ? () => service.checkPermission()
+                              : service.enableNotifications,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.navy,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(52),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.notifications_active_outlined),
+                          label: Text(
+                            service.granted == true
+                                ? 'Coba lagi'
+                                : 'Aktifkan Notifikasi',
+                          ),
+                        ),
+                ),
+              ),
+            ),
       body: Column(
         children: [
-          if (ref.watch(pushServiceProvider) case final service?)
-            ListenableBuilder(
-              listenable: service,
-              builder: (_, _) {
-                if (service.granted == true && !service.syncFailed) {
-                  return const SizedBox.shrink();
-                }
-
-                return ListTile(
-                  title: Text(
-                    service.syncFailed
-                        ? 'Sinkronisasi notifikasi perangkat tertunda.'
-                        : 'Terima notifikasi di perangkat ini.',
-                  ),
-                  subtitle: TextButton(
-                    onPressed: service.requesting
-                        ? null
-                        : () => service.checkPermission(
-                            request: service.granted != true,
-                          ),
-                    child: Text(
-                      service.granted == true
-                          ? 'Coba lagi'
-                          : 'Aktifkan Notifikasi',
-                    ),
-                  ),
-                );
-              },
-            ),
-
           Expanded(
             child: inbox.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -71,7 +88,30 @@ class NotificationsScreen extends ConsumerWidget {
               ),
 
               data: (items) => items.isEmpty
-                  ? const Center(child: Text('No notifications yet'))
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.notifications_none_rounded,
+                              size: 56,
+                              color: AppColors.navy.withValues(alpha: 0.55),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'No notifications yet',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.text,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
                   : ListView.separated(
                       itemCount: items.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),

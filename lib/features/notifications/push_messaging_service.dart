@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../firebase_options.dart';
@@ -15,17 +17,22 @@ import 'notification_navigation.dart';
 import 'notification_repository.dart';
 
 class PushClient {
+  static const _settings = MethodChannel('tracktify/notification_settings');
   FirebaseMessaging get _sdk => FirebaseMessaging.instance;
   Stream<String> get registrations => _sdk.onRegistered;
   Stream<RemoteMessage> get opened => FirebaseMessaging.onMessageOpenedApp;
   Future<RemoteMessage?> initial() => _sdk.getInitialMessage();
   Future<void> register() => _sdk.register();
-  Future<bool> permission(bool request) async {
+  Future<AuthorizationStatus> permission(bool request) async {
     final settings = request
         ? await _sdk.requestPermission()
         : await _sdk.getNotificationSettings();
-    return settings.authorizationStatus == AuthorizationStatus.authorized;
+    return settings.authorizationStatus;
   }
+
+  Future<void> openSettings() => _settings.invokeMethod<void>('open');
+  Future<bool> canRequest() async =>
+      await _settings.invokeMethod<bool>('canRequest') ?? false;
 }
 
 Future<PushClient?> initializePush({
@@ -66,7 +73,12 @@ final pushServiceProvider = Provider<PushMessagingService?>((ref) {
 });
 
 class PushMessagingService extends ChangeNotifier {
-  PushMessagingService(this.client, this.write, this.activeUser) {
+  PushMessagingService(
+    this.client,
+    this.write,
+    this.activeUser, {
+    SharedPreferencesAsync? preferences,
+  }) : _preferences = preferences ?? SharedPreferencesAsync() {
     _registrations = client.registrations.listen(_registered, onError: _error);
     _opened = client.opened.listen(_tap, onError: _error);
     unawaited(client.initial().then(_tap).catchError(_error));
@@ -78,6 +90,8 @@ class PushMessagingService extends ChangeNotifier {
   final PushClient client;
   final Future<void> Function(String, String?) write;
   final String? Function() activeUser;
+  final SharedPreferencesAsync _preferences;
+  static const _initialPromptKey = 'push.initial_permission_requested';
   late final StreamSubscription<String> _registrations;
   late final StreamSubscription<RemoteMessage> _opened;
   late final AppLifecycleListener _lifecycle;
@@ -89,6 +103,8 @@ class PushMessagingService extends ChangeNotifier {
   bool? granted;
   bool requesting = false;
   bool syncFailed = false;
+  bool _registrationRequested = false;
+  bool openingSettings = false;
   int _generation = 0;
   int _permissionCheck = 0;
   bool _closed = false;
@@ -123,39 +139,90 @@ class PushMessagingService extends ChangeNotifier {
     _loggingOut = false;
     _user = user;
     _fid = null;
+    _registrationRequested = false;
     granted = null;
     syncFailed = false;
-    if (user != null) unawaited(checkPermission());
+    if (user != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_closed && _user == user) {
+          unawaited(checkPermission(automatic: true));
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
     notifyListeners();
   }
 
-  Future<void> checkPermission({bool request = false}) async {
+  Future<void> checkPermission({
+    bool request = false,
+    bool automatic = false,
+  }) async {
     final generation = _generation;
-    if (_closed || _loggingOut || _user == null || requesting) return;
+    if (_closed || _loggingOut || _user == null || requesting) {
+      return;
+    }
     final check = ++_permissionCheck;
-    if (request) {
+    if (request || automatic) {
       requesting = true;
       notifyListeners();
     }
     try {
-      final allowed = await client.permission(request);
+      var status = await client.permission(false);
+      if (automatic &&
+          status == AuthorizationStatus.notDetermined &&
+          await _preferences.getBool(_initialPromptKey) != true) {
+        await _preferences.setBool(_initialPromptKey, true);
+        status = await client.permission(true);
+      } else if (request &&
+          status != AuthorizationStatus.authorized &&
+          status != AuthorizationStatus.deniedPermanently) {
+        status = await client.permission(true);
+      }
       if (_closed || generation != _generation || check != _permissionCheck)
         return;
+      final allowed = status == AuthorizationStatus.authorized;
+      final wasGranted = granted == true || _fid != null;
       granted = allowed;
       syncFailed = false;
-      _fid = null;
       if (allowed) {
-        await client.register();
-      } else {
+        if (!_registrationRequested) {
+          _registrationRequested = true;
+          await client.register();
+        }
+      } else if (wasGranted) {
+        _fid = null;
+        _registrationRequested = false;
         await _queueWrite(null);
       }
     } catch (e) {
+      _registrationRequested = false;
       if (generation == _generation) _error(e);
     } finally {
       if (!_closed && check == _permissionCheck) {
         requesting = false;
         notifyListeners();
       }
+    }
+  }
+
+  Future<void> enableNotifications() async {
+    if (_closed || _user == null || requesting || openingSettings) return;
+    try {
+      final status = await client.permission(false);
+      if (status == AuthorizationStatus.deniedPermanently ||
+          (status == AuthorizationStatus.denied &&
+              !await client.canRequest())) {
+        openingSettings = true;
+        notifyListeners();
+        await client.openSettings();
+      } else {
+        await checkPermission(request: true);
+      }
+    } catch (e) {
+      _error(e);
+    } finally {
+      openingSettings = false;
+      if (!_closed) notifyListeners();
     }
   }
 
@@ -185,6 +252,7 @@ class PushMessagingService extends ChangeNotifier {
       } catch (e) {
         if (generation == _generation) {
           _fid = null;
+          _registrationRequested = false;
           _error(e);
         }
       }

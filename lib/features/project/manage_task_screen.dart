@@ -13,7 +13,7 @@ import '../../core/widgets/primary_button.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
 import 'subtask_draft.dart';
-import 'subtask_form_dialog.dart';
+import 'subtask_form_page.dart';
 import 'task_details_providers.dart';
 
 const _outline = Color(0xFFCBD9EA);
@@ -273,7 +273,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
   }
 
   Future<void> _addSubtask() async {
-    final draft = await showSubtaskFormDialog(context);
+    final draft = await showSubtaskFormPage(context);
     if (draft != null && mounted) setState(() => _subtasks.add(draft));
   }
 

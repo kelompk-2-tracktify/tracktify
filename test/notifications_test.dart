@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 // Exercise the Material implementation used by TracktifyApp.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -11,6 +14,8 @@ import 'package:tracktify/features/auth/auth_repository.dart';
 import 'package:tracktify/features/notifications/notification_providers.dart';
 import 'package:tracktify/features/notifications/notification_repository.dart';
 import 'package:tracktify/features/notifications/notifications_screen.dart';
+import 'package:tracktify/features/notifications/push_messaging_service.dart';
+import 'package:tracktify/app/theme.dart';
 import 'package:tracktify/features/task_list/task_list_providers.dart';
 import 'package:tracktify/features/task_list/task_list_screen.dart';
 
@@ -96,7 +101,84 @@ class TestInbox extends Fake implements NotificationRepository {
   }
 }
 
+class ScreenPushClient extends Fake implements PushClient {
+  AuthorizationStatus status = AuthorizationStatus.denied;
+  int requests = 0;
+  @override
+  Stream<String> get registrations => const Stream.empty();
+  @override
+  Stream<RemoteMessage> get opened => const Stream.empty();
+  @override
+  Future<RemoteMessage?> initial() async => null;
+  @override
+  Future<AuthorizationStatus> permission(bool request) async {
+    if (request) {
+      requests++;
+      status = AuthorizationStatus.authorized;
+    }
+    return status;
+  }
+
+  @override
+  Future<void> register() async {}
+  @override
+  Future<void> openSettings() async {}
+
+  @override
+  Future<bool> canRequest() async => true;
+}
+
 void main() {
+  setUp(
+    () => SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty(),
+  );
+  tearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+
+  testWidgets('Empty inbox keeps the blue activation button at the bottom', (
+    t,
+  ) async {
+    final sdk = ScreenPushClient();
+    final service = PushMessagingService(sdk, (_, _) async {}, () => 'alice');
+    addTearDown(service.dispose);
+    service.sessionChanged('alice');
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentUserProvider.overrideWith((_) => Stream.value(user('alice'))),
+          notificationRepositoryProvider.overrideWithValue(TestInbox()),
+          pushServiceProvider.overrideWithValue(service),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const NotificationsScreen(),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, 'Aktifkan Notifikasi');
+    expect(button, findsOneWidget);
+    expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+    expect(find.text('No notifications yet'), findsOneWidget);
+    expect(
+      t.getTopLeft(button).dy,
+      greaterThan(t.getTopLeft(find.text('No notifications yet')).dy),
+    );
+    expect(
+      t
+          .widget<FilledButton>(button)
+          .style!
+          .backgroundColor!
+          .resolve(<WidgetState>{}),
+      AppColors.navy,
+    );
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(sdk.requests, 1);
+    expect(find.text('Aktifkan Notifikasi'), findsNothing);
+    expect(find.text('Notifikasi aktif'), findsOneWidget);
+  });
+
   for (final scenario in [
     (type: 'invited', project: 'p42', path: '/join', read: false, fails: false),
     (

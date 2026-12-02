@@ -5,6 +5,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:tracktify/features/notifications/notification_navigation.dart';
 import 'package:tracktify/features/notifications/notification_repository.dart';
 import 'package:tracktify/features/notifications/push_messaging_service.dart';
@@ -42,7 +44,8 @@ class TapClient extends Fake implements PushClient {
   Future<RemoteMessage?> initial() async => launch;
 
   @override
-  Future<bool> permission(bool request) async => false;
+  Future<AuthorizationStatus> permission(bool request) async =>
+      AuthorizationStatus.denied;
 }
 
 InboxNotification notification(
@@ -111,6 +114,12 @@ GoRouter testRouter() => GoRouter(
 );
 
 void main() {
+  setUp(
+    () => SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty(),
+  );
+  tearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+
   final types = [
     'deadline_1d',
     'deadline_12h',

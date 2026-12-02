@@ -26,8 +26,12 @@ class TestMessaging extends Fake implements PushClient {
   final taps = StreamController<RemoteMessage>.broadcast(sync: true);
   RemoteMessage? launch;
   bool allowed = true;
+  AuthorizationStatus? status;
   String fid = 'install-one';
   int requests = 0;
+  int settingsOpened = 0;
+  bool requestable = true;
+  Completer<void>? requestGate;
   int registrationsCount = 0;
 
   @override
@@ -40,10 +44,20 @@ class TestMessaging extends Fake implements PushClient {
   Future<RemoteMessage?> initial() async => launch;
 
   @override
-  Future<bool> permission(bool request) async {
-    if (request) requests++;
-    return allowed;
+  Future<AuthorizationStatus> permission(bool request) async {
+    if (request) {
+      requests++;
+      await requestGate?.future;
+    }
+    return status ??
+        (allowed ? AuthorizationStatus.authorized : AuthorizationStatus.denied);
   }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
+
+  @override
+  Future<bool> canRequest() async => requestable;
 
   @override
   Future<void> register() async {
@@ -54,6 +68,147 @@ class TestMessaging extends Fake implements PushClient {
 }
 
 void main() {
+  setUp(
+    () => SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty(),
+  );
+  tearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+
+  testWidgets(
+    'First frame after login asks permission without blocking navigation',
+    (t) async {
+      final sdk = TestMessaging()..status = AuthorizationStatus.notDetermined;
+      final gate = Completer<void>();
+      sdk.requestGate = gate;
+      String? user;
+      final service = PushMessagingService(sdk, (_, _) async {}, () => user);
+      final router = GoRouter(
+        initialLocation: '/landing',
+        routes: [
+          GoRoute(
+            path: '/landing',
+            builder: (_, _) => const Scaffold(body: Text('Landing')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await t.pumpWidget(
+        PushNavigation(
+          service: service,
+          router: router,
+          repository: EmptyInbox(),
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(find.text('Landing'), findsOneWidget);
+      expect(sdk.requests, 0);
+      expect(sdk.registrationsCount, 0);
+      user = 'alice';
+      service.sessionChanged(user);
+      await t.pump();
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(find.text('Landing'), findsOneWidget);
+      expect(sdk.requests, 1);
+      sdk.status = AuthorizationStatus.authorized;
+      gate.complete();
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(sdk.requests, 1);
+      expect(sdk.registrationsCount, 1);
+      await t.pumpWidget(const SizedBox());
+      service.dispose();
+    },
+  );
+
+  testWidgets(
+    'Initial permission is asked once and an existing grant registers once',
+    (t) async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = null);
+      final sdk = TestMessaging()..status = AuthorizationStatus.notDetermined;
+      final service = PushMessagingService(sdk, (_, _) async {}, () => 'alice');
+      service.sessionChanged('alice');
+      await t.pump();
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(sdk.requests, 1);
+      expect(service.granted, isFalse);
+      service.dispose();
+
+      final next = PushMessagingService(sdk, (_, _) async {}, () => 'alice');
+      next.sessionChanged('alice');
+      await t.pump();
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(sdk.requests, 1);
+      sdk.status = AuthorizationStatus.authorized;
+      await next.checkPermission();
+      await next.checkPermission();
+      expect(next.granted, isTrue);
+      expect(sdk.registrationsCount, 1);
+      next.dispose();
+
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final alreadyAllowed = TestMessaging();
+      final grantedService = PushMessagingService(
+        alreadyAllowed,
+        (_, _) async {},
+        () => 'alice',
+      );
+      grantedService.sessionChanged('alice');
+      await t.pump();
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      expect(alreadyAllowed.requests, 0);
+      expect(alreadyAllowed.registrationsCount, 1);
+      expect(grantedService.granted, isTrue);
+      grantedService.dispose();
+    },
+  );
+
+  testWidgets(
+    'Denied permission can retry and permanent denial opens settings',
+    (t) async {
+      final sdk = TestMessaging()..status = AuthorizationStatus.denied;
+      final service = PushMessagingService(sdk, (_, _) async {}, () => 'alice');
+      service.sessionChanged('alice');
+      await t.pump();
+      expect(sdk.requests, 0);
+      await service.enableNotifications();
+      expect(sdk.requests, 1);
+      expect(service.granted, isFalse);
+      sdk.requestable = false;
+      await service.enableNotifications();
+      expect(sdk.settingsOpened, 1);
+      expect(sdk.requests, 1);
+      sdk.status = AuthorizationStatus.deniedPermanently;
+      await service.enableNotifications();
+      expect(sdk.settingsOpened, 2);
+      expect(sdk.requests, 1);
+      sdk.status = AuthorizationStatus.authorized;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      expect(service.granted, isTrue);
+      expect(sdk.registrationsCount, 1);
+      service.dispose();
+    },
+  );
+
   test(
     'Firebase failure and unsupported platforms leave push disabled',
     () async {
