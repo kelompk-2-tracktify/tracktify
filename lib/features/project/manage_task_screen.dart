@@ -12,6 +12,8 @@ import '../../core/models/project.dart';
 import '../../core/widgets/primary_button.dart';
 import '../task_list/task_list_providers.dart';
 import 'project_repository.dart';
+import 'subtask_draft.dart';
+import 'subtask_form_dialog.dart';
 import 'task_details_providers.dart';
 
 const _outline = Color(0xFFCBD9EA);
@@ -78,12 +80,10 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
 
   final _title = TextEditingController();
   final _description = TextEditingController();
-  final _newSubtask = TextEditingController();
   final _descriptionFocus = FocusNode();
-  final _subtaskFocus = FocusNode();
   final _titleFocus = FocusNode();
   final _selectedMemberIds = <String>{};
-  final _subtasks = <String>[];
+  final _subtasks = <SubtaskDraft>[];
   DateTime? _dueDate;
   bool _showTitleError = false;
   bool _saving = false;
@@ -122,9 +122,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     _emailSearch.dispose();
     _title.dispose();
     _description.dispose();
-    _newSubtask.dispose();
     _descriptionFocus.dispose();
-    _subtaskFocus.dispose();
     _titleFocus.dispose();
     super.dispose();
   }
@@ -155,7 +153,6 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
       return;
     }
     if (!_editing && _subtasks.isEmpty) {
-      _subtaskFocus.requestFocus();
       _showMessage('Add at least one subtask.');
       return;
     }
@@ -193,12 +190,12 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
       newProjectId = await ref
           .read(projectRepositoryProvider)
           .createProject(
-        name: name,
-        description: description,
-        dueDate: _dueDate,
-        memberIds: const [],
-        subtasks: List.of(_subtasks),
-      );
+            name: name,
+            description: description,
+            dueDate: _dueDate,
+            memberIds: const [],
+            subtaskDetails: List.of(_subtasks),
+          );
     } catch (_) {
       if (mounted) {
         setState(() => _saving = false);
@@ -209,14 +206,11 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
 
     // Project sudah jadi, jadi gagal kirim undangan tidak membatalkannya
     var failedInvites = 0;
-    final createdId = newProjectId;
-    if (createdId != null) {
-      for (final email in inviteEmails) {
-        try {
-          await repo.inviteByEmail(createdId, email);
-        } catch (_) {
-          failedInvites++;
-        }
+    for (final email in inviteEmails) {
+      try {
+        await repo.inviteByEmail(newProjectId, email);
+      } catch (_) {
+        failedInvites++;
       }
     }
 
@@ -226,7 +220,6 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     _emailSearch.clear();
     _title.clear();
     _description.clear();
-    _newSubtask.clear();
     setState(() {
       _saving = false;
       _results = null;
@@ -279,11 +272,9 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
     );
   }
 
-  void _addSubtask() {
-    final title = _newSubtask.text.trim();
-    if (title.isEmpty) return;
-    setState(() => _subtasks.add(title));
-    _newSubtask.clear();
+  Future<void> _addSubtask() async {
+    final draft = await showSubtaskFormDialog(context);
+    if (draft != null && mounted) setState(() => _subtasks.add(draft));
   }
 
   void _showMessage(String message) {
@@ -410,12 +401,7 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                     onChanged: _search,
                   ),
                   const SizedBox(height: 8),
-                  if (_emailSearch.text.trim().length < 3)
-                    const Text(
-                      'Enter at least 3 characters to search for a team member.',
-                      style: _bodyStyle,
-                    )
-                  else
+                  if (_emailSearch.text.trim().length >= 3)
                     FutureBuilder<List<Map<String, dynamic>>>(
                       future: _results,
                       builder: (context, snapshot) {
@@ -495,18 +481,21 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _newSubtask,
-                          focusNode: _subtaskFocus,
-                          style: _bodyStyle,
-                          decoration: _fieldDecoration.copyWith(
-                            hintText: 'Add a new subtask...',
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
+                        child: InkWell(
+                          onTap: _addSubtask,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InputDecorator(
+                            decoration: _fieldDecoration.copyWith(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: const Text(
+                              'Add a new subtask...',
+                              style: TextStyle(color: _secondary),
                             ),
                           ),
-                          onSubmitted: (_) => _addSubtask(),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -536,7 +525,25 @@ class _ManageTaskScreenState extends ConsumerState<ManageTaskScreen> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(_subtasks[i], style: _bodyStyle),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_subtasks[i].title, style: _bodyStyle),
+                                if (_subtasks[i].description != null)
+                                  Text(
+                                    _subtasks[i].description!,
+                                    style: _bodyStyle,
+                                  ),
+                                if (_subtasks[i].dueDate != null)
+                                  Text(
+                                    formatDeadline(_subtasks[i].dueDate!),
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: _secondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                           IconButton(
                             tooltip: 'Remove subtask',

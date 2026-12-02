@@ -101,18 +101,20 @@ void main() {
       ));
       http.response.headers.contentType = ContentType.json;
       if (http.method == 'GET') {
+        final selected = http.uri.queryParameters['id'];
         http.response.write(
           jsonEncode([
             for (final date in dates)
-              {
-                'id': date,
-                'type': 'deadline_1d',
-                'project_id': 'project-1',
-                'title': 'Reminder',
-                'body': 'Due soon',
-                'created_at': date,
-                'is_read': date == dates.last,
-              },
+              if (selected == null || selected == 'eq.$date')
+                {
+                  'id': date,
+                  'type': 'deadline_1d',
+                  'project_id': 'project-1',
+                  'title': 'Reminder',
+                  'body': 'Due soon',
+                  'created_at': date,
+                  'is_read': date == dates.last,
+                },
           ]),
         );
       } else {
@@ -136,6 +138,7 @@ void main() {
       }),
     );
     await expectLater(repo.fetchInbox('bob'), throwsStateError);
+    await expectLater(repo.fetchById(dates.first, 'bob'), throwsStateError);
     final items = await repo.fetchInbox('alice');
     expect(items.map((n) => n.id), dates);
     expect(items.first.type, 'deadline_1d');
@@ -143,9 +146,17 @@ void main() {
     expect(items.first.createdAt, DateTime.utc(2030, 3, 2, 0, 30));
     expect([items.first.title, items.first.body], ['Reminder', 'Due soon']);
     expect(items.map((n) => n.isRead), [false, true]);
+    expect((await repo.fetchById(dates.first, 'alice'))?.id, dates.first);
+    expect(await repo.fetchById('missing', 'alice'), isNull);
     await repo.markRead('n1');
     await repo.delete('n2');
-    expect(requests.map((r) => r.method), ['GET', 'PATCH', 'DELETE']);
+    expect(requests.map((r) => r.method), [
+      'GET',
+      'GET',
+      'GET',
+      'PATCH',
+      'DELETE',
+    ]);
     for (final request in requests) {
       expect(request.uri.path, '/rest/v1/notifications');
       expect(request.uri.queryParameters['user_id'], 'eq.alice');
@@ -155,8 +166,10 @@ void main() {
       requests.first.uri.queryParameters['order'],
       'created_at.desc.nullslast,id.desc.nullslast',
     );
-    expect(requests[1].uri.queryParameters['id'], 'eq.n1');
-    expect(jsonDecode(requests[1].body), {'is_read': true});
+    expect(requests[1].uri.queryParameters['id'], 'eq.${dates.first}');
+    expect(requests[2].uri.queryParameters['id'], 'eq.missing');
+    expect(requests[3].uri.queryParameters['id'], 'eq.n1');
+    expect(jsonDecode(requests[3].body), {'is_read': true});
     expect(requests.last.uri.queryParameters['id'], 'eq.n2');
     expect(requests.last.body, isEmpty);
   });

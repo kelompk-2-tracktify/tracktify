@@ -96,8 +96,21 @@ class TestProjects extends Fake implements ProjectRepository {
   }
 
   @override
-  Future<void> addSubtask(String projectId, String title) async {
-    tasks.add(Task(id: 'new', projectId: projectId, title: title));
+  Future<void> addSubtask(
+    String projectId,
+    String title, {
+    String? description,
+    DateTime? dueDate,
+  }) async {
+    tasks.add(
+      Task(
+        id: 'new',
+        projectId: projectId,
+        title: title,
+        description: description,
+        dueDate: dueDate,
+      ),
+    );
   }
 
   @override
@@ -382,7 +395,9 @@ void main() {
         1,
       );
       await press(t, find.widgetWithText(FilledButton, 'Add'));
-      await t.enterText(find.byType(TextFormField), '   ');
+      expect(find.text('Task Description'), findsOneWidget);
+      expect(find.text('Due Date'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('subtask-title')), '   ');
       await press(
         t,
         find.descendant(
@@ -391,7 +406,11 @@ void main() {
         ),
       );
       expect(find.text('Enter a subtask title.'), findsOneWidget);
-      await t.enterText(find.byType(TextFormField), '  New task  ');
+      await t.enterText(find.byKey(const Key('subtask-title')), '  New task  ');
+      await t.enterText(find.byKey(const Key('subtask-description')), 'Notes');
+      await press(t, find.text('Select a due date and time'));
+      await press(t, find.text('OK'));
+      await press(t, find.text('OK'));
       await press(
         t,
         find.descendant(
@@ -400,6 +419,8 @@ void main() {
         ),
       );
       expect(find.text('New task'), findsOneWidget);
+      expect(repo.tasks.last.description, 'Notes');
+      expect(repo.tasks.last.dueDate, isNotNull);
       expect(find.text('To Do'), findsOneWidget);
       expect(
         (await container.read(projectsProvider.future)).single.progress,

@@ -14,6 +14,12 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tracktify/features/notifications/push_device_repository.dart';
 import 'package:tracktify/features/notifications/push_messaging_service.dart';
+import 'package:tracktify/features/notifications/notification_repository.dart';
+
+class EmptyInbox extends Fake implements NotificationRepository {
+  @override
+  Future<InboxNotification?> fetchById(String id, String userId) async => null;
+}
 
 class TestMessaging extends Fake implements PushClient {
   final fids = StreamController<String>.broadcast(sync: true);
@@ -169,6 +175,7 @@ void main() {
         PushNavigation(
           service: service,
           router: router,
+          repository: EmptyInbox(),
           child: MaterialApp.router(routerConfig: router),
         ),
       );

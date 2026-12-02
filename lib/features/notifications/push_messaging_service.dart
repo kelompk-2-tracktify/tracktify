@@ -11,6 +11,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../firebase_options.dart';
 import '../auth/auth_repository.dart';
 import 'push_device_repository.dart';
+import 'notification_navigation.dart';
+import 'notification_repository.dart';
 
 class PushClient {
   FirebaseMessaging get _sdk => FirebaseMessaging.instance;
@@ -82,6 +84,7 @@ class PushMessagingService extends ChangeNotifier {
   final _seen = <String>{};
   String? _pendingTap;
   bool get hasTap => _pendingTap != null;
+  String? get pendingTap => _pendingTap;
   String? _user, _fid;
   bool? granted;
   bool requesting = false;
@@ -101,8 +104,8 @@ class PushMessagingService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void consumeTap() {
-    _pendingTap = null;
+  void consumeTap([String? id]) {
+    if (id == null || _pendingTap == id) _pendingTap = null;
   }
 
   void _error(Object error) {
@@ -220,16 +223,19 @@ class PushNavigation extends StatefulWidget {
     super.key,
     required this.service,
     required this.router,
+    required this.repository,
     required this.child,
   });
   final PushMessagingService service;
   final GoRouter router;
+  final NotificationRepository repository;
   final Widget child;
   @override
   State<PushNavigation> createState() => _PushNavigationState();
 }
 
 class _PushNavigationState extends State<PushNavigation> {
+  bool _processing = false;
   @override
   void initState() {
     super.initState();
@@ -239,9 +245,10 @@ class _PushNavigationState extends State<PushNavigation> {
   }
 
   void _schedule() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted ||
-          !widget.service.hasTap ||
+          _processing ||
+          widget.service.pendingTap == null ||
           widget.service.activeUser() == null)
         return;
       final config = widget.router.routerDelegate.currentConfiguration;
@@ -256,8 +263,29 @@ class _PushNavigationState extends State<PushNavigation> {
           ].contains(path) &&
           !path.startsWith('/project/'))
         return;
-      widget.service.consumeTap();
-      if (path != '/notifications') widget.router.push('/notifications');
+      final id = widget.service.pendingTap!;
+      final user = widget.service.activeUser()!;
+      _processing = true;
+      try {
+        final item = await widget.repository.fetchById(id, user);
+        if (!mounted || widget.service.activeUser() != user) return;
+        final navigation = NotificationNavigation(widget.repository);
+        final destination = item == null
+            ? '/notifications'
+            : await navigation.destination(item);
+        if (!mounted || widget.service.activeUser() != user) return;
+        widget.service.consumeTap(id);
+        navigation.open(widget.router, destination);
+      } catch (_) {
+        if (mounted && widget.service.activeUser() == user) {
+          widget.service.consumeTap(id);
+          NotificationNavigation(widget.repository)
+              .open(widget.router, '/notifications');
+        }
+      } finally {
+        _processing = false;
+        if (mounted && widget.service.hasTap) _schedule();
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }

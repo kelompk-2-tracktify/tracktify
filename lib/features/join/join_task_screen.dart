@@ -6,7 +6,9 @@ import 'package:tracktify/features/join/join_models.dart';
 import 'package:tracktify/features/join/join_providers.dart';
 
 class JoinTaskScreen extends ConsumerStatefulWidget {
-  const JoinTaskScreen({super.key});
+  const JoinTaskScreen({super.key, this.invitationId});
+
+  final String? invitationId;
 
   @override
   ConsumerState<JoinTaskScreen> createState() => _JoinTaskScreenState();
@@ -28,8 +30,9 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
   }
 
   Future<void> _send() async {
-    final error =
-    await ref.read(joinProvider.notifier).sendRequest(_codeCtrl.text);
+    final error = await ref
+        .read(joinProvider.notifier)
+        .sendRequest(_codeCtrl.text);
     if (!mounted) return;
     if (error != null) {
       _snack(error);
@@ -51,8 +54,10 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text('Join Task',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        title: const Text(
+          'Join Task',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -60,9 +65,10 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
           if (s.invitations.isNotEmpty) ...[
             Row(
               children: [
-                const Text('Direct Invitations',
-                    style:
-                    TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const Text(
+                  'Direct Invitations',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
                 const Spacer(),
                 _Badge(
                   label: '${s.invitations.length} new',
@@ -77,6 +83,7 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _InvitationCard(
                   invitation: inv,
+                  highlighted: inv.id == widget.invitationId,
                   onDecline: () async {
                     final err = await notifier.declineInvitation(inv.id);
                     _snack(err ?? 'Undangan ditolak');
@@ -89,16 +96,19 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
               ),
             const SizedBox(height: 8),
           ],
-          const Text('Join with Code',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const Text(
+            'Join with Code',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 12),
           _Box(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Project Invite Code',
-                    style:
-                    TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                const Text(
+                  'Project Invite Code',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _codeCtrl,
@@ -133,7 +143,8 @@ class _JoinTaskScreenState extends ConsumerState<JoinTaskScreen> {
 
 class _Box extends StatelessWidget {
   final Widget child;
-  const _Box({required this.child});
+  final bool highlighted;
+  const _Box({required this.child, this.highlighted = false});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -142,7 +153,10 @@ class _Box extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.fieldBorder),
+      border: Border.all(
+        color: highlighted ? AppColors.navy : AppColors.fieldBorder,
+        width: highlighted ? 2 : 1,
+      ),
     ),
     child: child,
   );
@@ -153,14 +167,20 @@ class _Badge extends StatelessWidget {
   final Color bg;
   final Color fg;
   final IconData? icon;
-  const _Badge(
-      {required this.label, required this.bg, required this.fg, this.icon});
+  const _Badge({
+    required this.label,
+    required this.bg,
+    required this.fg,
+    this.icon,
+  });
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-    decoration:
-    BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(12),
+    ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -168,9 +188,14 @@ class _Badge extends StatelessWidget {
           Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
         ],
-        Text(label,
-            style: TextStyle(
-                fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: fg,
+          ),
+        ),
       ],
     ),
   );
@@ -178,10 +203,12 @@ class _Badge extends StatelessWidget {
 
 class _InvitationCard extends StatelessWidget {
   final ProjectInvitation invitation;
+  final bool highlighted;
   final VoidCallback onDecline;
   final VoidCallback onAccept;
   const _InvitationCard({
     required this.invitation,
+    required this.highlighted,
     required this.onDecline,
     required this.onAccept,
   });
@@ -189,15 +216,20 @@ class _InvitationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Box(
+      highlighted: highlighted,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(invitation.projectName,
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w700)),
+                child: Text(
+                  invitation.projectName,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
               const _Badge(
                 label: 'Direct',
@@ -207,8 +239,10 @@ class _InvitationCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text('Invited by ${invitation.invitedBy} (Leader)',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7686))),
+          Text(
+            'Invited by ${invitation.invitedBy} (Leader)',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF6B7686)),
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -256,9 +290,13 @@ class _PendingCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(join.projectName,
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w700)),
+                child: Text(
+                  join.projectName,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
               const _Badge(
                 label: 'Pending',
@@ -269,11 +307,14 @@ class _PendingCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text('Code: ${join.code}',
-              style: const TextStyle(
-                  fontSize: 12,
-                  fontFamily: 'monospace',
-                  color: Color(0xFF6B7686))),
+          Text(
+            'Code: ${join.code}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontFamily: 'monospace',
+              color: Color(0xFF6B7686),
+            ),
+          ),
           const SizedBox(height: 6),
           const Text(
             "Your request has been sent. You'll be added automatically once the group leader approves.",
@@ -285,9 +326,13 @@ class _PendingCard extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: onCancel,
-              child: const Text('Cancel Request',
-                  style: TextStyle(
-                      color: Color(0xFFB3261E), fontWeight: FontWeight.w700)),
+              child: const Text(
+                'Cancel Request',
+                style: TextStyle(
+                  color: Color(0xFFB3261E),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ],

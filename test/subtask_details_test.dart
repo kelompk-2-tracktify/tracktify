@@ -140,7 +140,15 @@ Finder inDetails(Finder finder) =>
 Finder label(String text) => inDetails(find.text(text));
 
 Future<void> edit(WidgetTester t, String field, String value) async {
-  final target = inDetails(find.widgetWithText(TextField, field));
+  final hint = switch (field) {
+    'Title' => 'Enter a subtask title',
+    'Description' => 'Enter a subtask description',
+    'Search members by email' => 'Search members by email...',
+    _ => field,
+  };
+  final target = inDetails(find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.decoration?.hintText == hint,
+  ));
   await t.ensureVisible(target);
   await t.enterText(target, value);
   await t.pumpAndSettle();
@@ -162,18 +170,46 @@ Future<void> status(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('Read-only subtask opens as a page and filters assigned members', (
+    t,
+  ) async {
+    final repo = AssignmentRepository()
+      ..setAssignment('a', true)
+      ..setAssignment('m', true);
+    await details.open(t, repo);
+    await details.press(t, find.text('OAuth'));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Subtask Details'), findsOneWidget);
+    expect(label('Title'), findsOneWidget);
+    expect(label('Task Description'), findsOneWidget);
+    expect(label('Due Date'), findsOneWidget);
+    expect(label('Raka'), findsOneWidget);
+    expect(label('Siti'), findsOneWidget);
+    final search = inDetails(find.byWidgetPredicate(
+      (widget) => widget is TextField &&
+          widget.decoration?.hintText == 'Search assignees...',
+    ));
+    await t.enterText(search, 'siti');
+    await t.pumpAndSettle();
+    expect(label('Siti'), findsOneWidget);
+    expect(label('Raka'), findsNothing);
+    expect(repo.searches, isEmpty);
+    await details.press(t, find.byTooltip('Back'));
+    expect(find.byType(SubtaskDetails), findsNothing);
+  });
+
   testWidgets('Admin subtask is read-only before Edit and after Done', (t) async {
     await details.open(t, AssignmentRepository());
     Future<void> checkReadOnly() async {
       await details.press(t, find.text('OAuth'));
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(Scaffold), findsWidgets);
       expect(label('OAuth'), findsOneWidget);
-      expect(label('Deadline: No deadline'), findsOneWidget);
+      expect(label('No deadline'), findsOneWidget);
       expect(label('Status: Completed'), findsOneWidget);
-      expect(inDetails(find.byType(TextField)), findsNothing);
+      expect(inDetails(find.byType(TextField)), findsOneWidget);
       expect(label('Save Changes'), findsNothing);
       expect(label('Saya akan mengerjakan'), findsNothing);
-      await details.press(t, label('Close'));
+      await details.press(t, find.byTooltip('Back'));
     }
 
     await checkReadOnly();
@@ -282,7 +318,7 @@ void main() {
       await edit(t, 'Title', 'Review');
       expect(label('Enter a subtask title.'), findsNothing);
       await edit(t, 'Description', 'Check integration');
-      await details.press(t, label('Deadline: No deadline'));
+      await details.press(t, label('Select a due date and time'));
       await details.press(t, find.text('OK'));
       await details.press(t, find.text('OK'));
       await status(t);
@@ -303,7 +339,7 @@ void main() {
     repo.tasks[0] = Task(id: 't', projectId: details.id, title: 'OAuth',
         dueDate: DateTime.utc(2030, 12, 10, 1));
     await open(t, repo);
-    final original = label('Deadline: 10 Dec 2030, 09:00 WITA');
+    final original = label('10 Dec 2030, 09:00 WITA');
     await details.press(t, original);
     await details.press(t, find.text('11'));
     await details.press(t, find.text('OK'));
@@ -315,13 +351,13 @@ void main() {
     await details.press(t, find.text('11'));
     await details.press(t, find.text('OK'));
     await details.press(t, find.text('OK'));
-    await details.press(t, label('Deadline: 11 Dec 2030, 09:00 WITA'));
+    await details.press(t, label('11 Dec 2030, 09:00 WITA'));
     await details.press(t, find.text('OK'));
     await details.press(t, find.byIcon(Icons.keyboard_outlined));
     final fields = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
     await t.enterText(fields.last, '30');
     await details.press(t, find.text('OK'));
-    expect(label('Deadline: 11 Dec 2030, 09:30 WITA'), findsOneWidget);
+    expect(label('11 Dec 2030, 09:30 WITA'), findsOneWidget);
     await details.press(t, label('Save Changes'));
     expect(repo.tasks.single.dueDate!.toUtc().toIso8601String(), '2030-12-11T01:30:00.000Z');
   });
@@ -400,7 +436,7 @@ void main() {
       await open(t, repo);
       await edit(t, 'Title', 'My draft');
       await edit(t, 'Description', 'Local notes');
-      await details.press(t, label('Deadline: No deadline'));
+      await details.press(t, label('Select a due date and time'));
       await details.press(t, find.text('OK'));
       await details.press(t, find.text('OK'));
       await status(t);
@@ -459,7 +495,7 @@ void main() {
       expect(repo.assignmentReads, 3);
       expect(label('Newer title'), findsOneWidget);
       expect(label('Server notes'), findsOneWidget);
-      expect(label('Deadline: No deadline'), findsOneWidget);
+      expect(label('Select a due date and time'), findsOneWidget);
       expect(
         t
             .state<FormFieldState<String>>(
@@ -504,7 +540,7 @@ void main() {
     await open(t, repo, admin: false);
     expect(label('OAuth'), findsOneWidget);
     expect(label('Status: Completed'), findsOneWidget);
-    expect(inDetails(find.byType(TextField)), findsNothing);
+    expect(inDetails(find.byType(TextField)), findsOneWidget);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     await details.press(t, label('Saya akan mengerjakan'));
     expect(label('Siti'), findsOneWidget);
@@ -560,7 +596,7 @@ void main() {
     await refresh();
     expect(label('Review'), findsOneWidget);
     const formatted = '25 Dec 2030, 15:30 WITA';
-    expect(label('Deadline: $formatted'), findsOneWidget);
+    expect(label('$formatted'), findsOneWidget);
     expect(label('Latest notes'), findsOneWidget);
     expect(label('Sukarela'), findsOneWidget);
     expect(label('Berhenti mengerjakan'), findsOneWidget);
