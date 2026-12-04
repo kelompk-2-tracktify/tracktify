@@ -575,7 +575,9 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
         if (_ready || member != null) ...[
           _detailsCard(member),
           const SizedBox(height: 22),
-          if (_canEdit || !widget.isAdmin)
+          if (_canEdit ||
+              (!widget.isAdmin &&
+                  assignees.any((a) => a.userId == widget.userId)))
             _statusControl(status)
           else
             Text('Status: ${subtaskStatusLabels[status]}'),
@@ -584,7 +586,7 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
             _SectionCard(
               children: [
                 const Text(
-                  'Member Assignee',
+                  'Task Assignee',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
@@ -677,10 +679,10 @@ class _SubtaskDetailsState extends ConsumerState<SubtaskDetails> {
                         'leave subtask',
                             () => repo.leaveSubtask(project, taskId),
                       ),
-                      child: const Text('Batal mengerjakan'),
+                      child: const Text('Berhenti mengerjakan'),
                     );
                   }
-                  return const SizedBox.shrink();
+                  return const Text('Ditugaskan oleh Admin');
                 },
               ),
             ],

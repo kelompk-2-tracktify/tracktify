@@ -170,7 +170,7 @@ Future<void> status(WidgetTester t) async {
 }
 
 void main() {
-  testWidgets('Read-only subtask opens as a page and filters assigned members', (
+  testWidgets('Read-only subtask opens as a page and lists assigned members', (
     t,
   ) async {
     final repo = AssignmentRepository()
@@ -185,14 +185,8 @@ void main() {
     expect(label('Due Date'), findsOneWidget);
     expect(label('Raka'), findsOneWidget);
     expect(label('Siti'), findsOneWidget);
-    final search = inDetails(find.byWidgetPredicate(
-      (widget) => widget is TextField &&
-          widget.decoration?.hintText == 'Search assignees...',
-    ));
-    await t.enterText(search, 'siti');
-    await t.pumpAndSettle();
-    expect(label('Siti'), findsOneWidget);
-    expect(label('Raka'), findsNothing);
+    expect(label('Task Assignee'), findsOneWidget);
+    expect(label('Wajib'), findsNWidgets(2));
     expect(repo.searches, isEmpty);
     await details.press(t, find.byTooltip('Back'));
     expect(find.byType(SubtaskDetails), findsNothing);
@@ -206,9 +200,9 @@ void main() {
       expect(label('OAuth'), findsOneWidget);
       expect(label('No deadline'), findsOneWidget);
       expect(label('Status: Completed'), findsOneWidget);
-      expect(inDetails(find.byType(TextField)), findsOneWidget);
+      expect(inDetails(find.byType(TextField)), findsNothing);
       expect(label('Save Changes'), findsNothing);
-      expect(label('Saya akan mengerjakan'), findsNothing);
+      expect(label('Saya ingin mengerjakan'), findsNothing);
       await details.press(t, find.byTooltip('Back'));
     }
 
@@ -311,7 +305,7 @@ void main() {
       await open(t, repo);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.widgetWithText(AppBar, 'Subtask Details'), findsOneWidget);
-      expect(label('Assignees'), findsOneWidget);
+      expect(label('Task Assignee'), findsOneWidget);
       await edit(t, 'Title', '  ');
       await details.press(t, label('Save Changes'));
       expect(label('Enter a subtask title.'), findsOneWidget);
@@ -519,6 +513,7 @@ void main() {
     (t) async {
       final repo = AssignmentRepository()..setAssignment('m', false);
       await open(t, repo);
+      expect(label('Task Assignee'), findsOneWidget);
       await details.press(t, label('Save Changes'));
       expect(repo.writes, isEmpty);
       await details.press(t, find.text('OAuth'));
@@ -540,15 +535,15 @@ void main() {
     await open(t, repo, admin: false);
     expect(label('OAuth'), findsOneWidget);
     expect(label('Status: Completed'), findsOneWidget);
-    expect(inDetails(find.byType(TextField)), findsOneWidget);
+    expect(inDetails(find.byType(TextField)), findsNothing);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
-    await details.press(t, label('Saya akan mengerjakan'));
+    await details.press(t, label('Saya ingin mengerjakan'));
     expect(label('Siti'), findsOneWidget);
     expect(label('Sukarela'), findsOneWidget);
     expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
     await details.press(t, label('Berhenti mengerjakan'));
     expect(label('No assignees yet.'), findsOneWidget);
-    expect(label('Saya akan mengerjakan'), findsOneWidget);
+    expect(label('Saya ingin mengerjakan'), findsOneWidget);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     expect(repo.writes, ['join', 'leave']);
     expect(repo.assignments, isEmpty);
@@ -620,7 +615,7 @@ void main() {
     expect(label('Siti'), findsNothing);
     expect(label('Status: To Do'), findsOneWidget);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
-    expect(label('Saya akan mengerjakan'), findsOneWidget);
+    expect(label('Saya ingin mengerjakan'), findsOneWidget);
 
     repo.members.remove(details.member);
     await refresh();

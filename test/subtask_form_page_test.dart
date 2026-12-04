@@ -23,7 +23,7 @@ void main() {
     await openForm();
     expect(find.byType(SubtaskFormPage), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Subtask Description'), findsOneWidget);
+    expect(find.text('Description'), findsOneWidget);
     expect(find.text('Task Assignee'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -31,10 +31,11 @@ void main() {
 
     await openForm();
     await tester.enterText(
-      find.byKey(const Key('subtask-title')),
+      find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.hintText == 'Enter a subtask title'),
       'Prepare UI',
     );
-    final submit = find.widgetWithText(FilledButton, 'Add Subtask');
+    final submit = find.text('Save Subtask');
     await Scrollable.ensureVisible(tester.element(submit));
     await tester.pumpAndSettle();
     await tester.tap(submit);

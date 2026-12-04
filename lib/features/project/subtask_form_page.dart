@@ -197,7 +197,7 @@ class _SubtaskFormPageState extends State<SubtaskFormPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Member Assignee',
+                    'Task Assignee',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
