@@ -32,16 +32,47 @@ begin
 end;
 $$;
 
--- Keep the Orang 3 guard even on installations with the older baseline body.
-create or replace function public.tasks_member_only_status() returns trigger
-language plpgsql security invoker set search_path = '' as $$
-begin
-  if not public.is_admin(old.project_id)
-     and (to_jsonb(new) - 'status') is distinct from (to_jsonb(old) - 'status') then
-    raise exception 'HANYA_ADMIN';
-  end if;
-  return new;
-end;
+-- Preserve the dedicated-role exception from taskAssignee.sql.
+CREATE OR REPLACE FUNCTION public.tasks_member_only_status() RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE
+  v_actor uuid;
+  v_targets uuid[];
+  v_target uuid;
+BEGIN
+  -- The executor owns only sync_pending_task_assignees(). Infer the target
+  -- from the one ID actually removed, rather than from the request actor.
+  IF current_user = 'tracktify_assignment_executor' THEN
+    v_actor := public.assignment_request_uid();
+    SELECT pg_catalog.array_agg(DISTINCT candidate.id) INTO v_targets
+    FROM pg_catalog.unnest(OLD.pending_assignee_ids) AS candidate(id)
+    WHERE candidate.id IS NOT NULL
+      AND NEW.pending_assignee_ids IS NOT DISTINCT FROM
+          pg_catalog.array_remove(OLD.pending_assignee_ids, candidate.id);
+
+    IF v_actor IS NOT NULL AND pg_catalog.cardinality(v_targets) = 1 THEN
+      v_target := v_targets[1];
+      IF (v_actor = v_target OR public.is_admin(OLD.project_id))
+         AND (to_jsonb(NEW) - 'pending_assignee_ids') IS NOT DISTINCT FROM
+             (to_jsonb(OLD) - 'pending_assignee_ids')
+         AND EXISTS (
+           SELECT 1 FROM public.task_assignees a
+           WHERE a.task_id = OLD.id AND a.project_id = OLD.project_id
+             AND a.user_id = v_target AND a.is_required
+         ) THEN
+        RETURN NEW;
+      END IF;
+    END IF;
+    RAISE EXCEPTION 'HANYA_ADMIN';
+  END IF;
+
+  IF NOT public.is_admin(OLD.project_id)
+     AND (to_jsonb(NEW) - 'status') IS DISTINCT FROM
+         (to_jsonb(OLD) - 'status') THEN
+    RAISE EXCEPTION 'HANYA_ADMIN';
+  END IF;
+  RETURN NEW;
+END;
 $$;
 
 drop trigger if exists tasks_status_guard on public.tasks;

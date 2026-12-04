@@ -401,23 +401,27 @@ void main() {
       await press(t, find.widgetWithText(FilledButton, 'Add'));
       expect(find.byType(SubtaskFormPage), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.text('Subtask Description'), findsOneWidget);
+      expect(find.text('Description'), findsOneWidget);
       expect(find.text('Due Date'), findsOneWidget);
       expect(find.text('Task Assignee'), findsOneWidget);
-      await t.enterText(find.byKey(const Key('subtask-title')), '   ');
-      await press(t, find.widgetWithText(FilledButton, 'Add Subtask'));
+      final titleField = find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.hintText == 'Enter a subtask title');
+      await t.enterText(titleField, '   ');
+      await press(t, find.text('Save Subtask'));
       expect(find.text('Enter a subtask title.'), findsOneWidget);
-      await t.enterText(find.byKey(const Key('subtask-title')), '  New task  ');
-      await t.enterText(find.byKey(const Key('subtask-description')), 'Notes');
+      await t.enterText(titleField, '  New task  ');
+      await t.enterText(find.byWidgetPredicate((widget) =>
+          widget is TextField && widget.decoration?.hintText == 'Enter a subtask description (optional)'), 'Notes');
       await t.enterText(
-        find.byKey(const Key('subtask-assignee-search')),
+        find.byWidgetPredicate((widget) =>
+            widget is TextField && widget.decoration?.hintText == 'Search member by name or email...'),
         'siti',
       );
-      await press(t, find.text('Siti'));
+      await press(t, find.byIcon(Icons.person_add_outlined));
       await press(t, find.text('Select a due date and time'));
       await press(t, find.text('OK'));
       await press(t, find.text('OK'));
-      await press(t, find.widgetWithText(FilledButton, 'Add Subtask'));
+      await press(t, find.text('Save Subtask'));
       expect(find.text('New task'), findsOneWidget);
       expect(repo.assignedOnCreate, ['m']);
       expect(repo.tasks.last.description, 'Notes');
